@@ -1,0 +1,17 @@
+.env
+.temporal-dev.db*
+.DS_Store
+
+# BMAD: overrides pessoais
+_bmad/custom/*.user.toml
+
+# Build/deps (todos os SDKs)
+node_modules/
+dist/
+build/
+target/
+bin/
+.gradle/
+__pycache__/
+.venv/
+*.class

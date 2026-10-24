@@ -1,0 +1,5 @@
+[workflow]
+persistent_facts = [
+  "file:{project-root}/docs/temporal/guia-temporal.md",
+  "Verifique determinismo de workflows, idempotência e timeouts de activities, versionamento de mudanças em workflows e presença de testes de replay.",
+]

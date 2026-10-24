@@ -1,0 +1,5 @@
+[agent]
+persistent_facts = [
+  "file:{project-root}/docs/temporal/guia-temporal.md",
+  "Projeto orquestrado com Temporal. O SDK (Go, Java, TypeScript ou Python) é decidido no ADR docs/adr/0002-escolha-sdk-temporal.md — não assuma linguagem antes dessa decisão.",
+]

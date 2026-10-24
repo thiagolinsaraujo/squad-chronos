@@ -1,0 +1,6 @@
+[workflow]
+persistent_facts = [
+  "file:{project-root}/docs/temporal/guia-temporal.md",
+  "file:{project-root}/docs/adr/*.md",
+  "A arquitetura deve fechar o ADR 0002 (SDK por worker), definir namespaces, task queues, contratos de workflows/activities/signals e o modelo de deploy do cluster Temporal (self-hosted ou Temporal Cloud).",
+]
