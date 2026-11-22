@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="{{.Idioma}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{.Titulo}}</title>
+<link rel="stylesheet" href="/estatico/painel.css">
+<script src="/estatico/painel.js" defer></script>
+</head>
+<body data-config="{{.Config}}">
+<a class="pular" href="#conteudo" id="pular"></a>
+<header class="topo">
+  <div class="topo-in">
+    <div class="marca">
+      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <div>
+        <h1 id="titulo"></h1>
+        <p class="sub"><span class="ponto" id="ponto" aria-hidden="true"></span><span id="subtitulo"></span></p>
+      </div>
+    </div>
+    <nav class="abas" role="tablist" id="abas"></nav>
+    <div class="acoes" id="acoes"></div>
+  </div>
+</header>
+<div class="wrap" id="conteudo" tabindex="-1">
+  <section class="filtros" id="filtros"></section>
+  <div class="alerta" id="erro" role="alert" hidden></div>
+  <section class="vista" id="v-quadro" role="tabpanel" aria-labelledby="aba-quadro">
+    <div class="resumo" id="resumo" aria-live="polite"></div>
+    <div class="vazio-geral" id="vazio" hidden></div>
+    <div class="quadro" id="quadro"></div>
+  </section>
+  <section class="vista" id="v-fluxo" role="tabpanel" aria-labelledby="aba-fluxo" hidden>
+    <div class="resumo heroi" id="fluxo-resumo"></div>
+    <div class="grade" id="fluxo-grade"></div>
+  </section>
+  <section class="vista" id="v-saude" role="tabpanel" aria-labelledby="aba-saude" hidden>
+    <div class="barra-periodo" id="periodo"></div>
+    <div class="alerta" id="saude-erro" role="alert" hidden></div>
+    <div class="vazio-geral" id="saude-vazio" hidden></div>
+    <div class="resumo stats" id="saude-stats"></div>
+    <div class="grade" id="saude-grade"></div>
+  </section>
+</div>
+<div class="dica" id="dica" role="tooltip" hidden></div>
+<dialog class="atalhos" id="atalhos"></dialog>
+</body>
+</html>

@@ -2,5 +2,8 @@
 persistent_facts = [
   "file:{project-root}/docs/temporal/guia-temporal.md",
   "file:{project-root}/docs/adr/*.md",
-  "A arquitetura deve fechar o ADR 0002 (SDK por worker), definir namespaces, task queues, contratos de workflows/activities/signals e o modelo de deploy do cluster Temporal (self-hosted ou Temporal Cloud).",
+  "SDK dos workers decidido: Go (ADR 0002). A arquitetura deve definir namespaces, task queues, contratos de workflows/activities/signals e o modelo de deploy do cluster Temporal (self-hosted ou Temporal Cloud).",
+  "file:{project-root}/docs/squad/README.md",
+  "file:{project-root}/docs/arquitetura/padroes.md",
+  "Confirmar na arquitetura os nomes propostos no ADR 0004 (DetectarEcossistema, ExecutarVerificacoes, OnboardingProjetoWorkflow, filas por ambiente) e a infraestrutura de workers com as toolchains dos ecossistemas suportados.",
 ]

@@ -1,5 +1,8 @@
 [agent]
 persistent_facts = [
   "file:{project-root}/docs/temporal/guia-temporal.md",
-  "Projeto orquestrado com Temporal. O SDK (Go, Java, TypeScript ou Python) é decidido no ADR docs/adr/0002-escolha-sdk-temporal.md — não assuma linguagem antes dessa decisão.",
+  "Projeto orquestrado com Temporal. Os workers da fábrica são em Go (go.temporal.io/sdk, ADR 0002); determinismo garantido por APIs do SDK, workflowcheck e testes de replay. Produtos podem usar qualquer ecossistema (ADR 0004).",
+  "file:{project-root}/docs/squad/README.md",
+  "file:{project-root}/docs/arquitetura/padroes.md",
+  "A fábrica é agnóstica ao ecossistema do produto (ADR 0004): workflows não decidem por linguagem; especialização vem de docs/ecossistemas/ e do perfil .chronos/projeto.yaml do produto.",
 ]

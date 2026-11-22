@@ -1,0 +1,147 @@
+package painel
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"fmt"
+	"html/template"
+	"net/http"
+	"strconv"
+	"time"
+
+	"squad-chronos/comum/i18n"
+)
+
+// Etapas na ordem do fluxo (contrato do ADR 0005).
+var Etapas = []string{
+	"onboarding", "analise", "planejamento", "solucao", "implementacao", "verificacao",
+	"revisao", "aguardando-humano", "integracao", "concluida", "devolvida", "falhou",
+}
+
+//go:embed pagina.html
+var paginaHTML string
+
+// estatico guarda o CSS e o JS da página, servidos em /estatico/ (a CSP só aceita a própria origem).
+//
+//go:embed estatico
+var estatico embed.FS
+
+var pagina = template.Must(template.New("painel").Parse(paginaHTML))
+
+// Servidor serve a página e a API do painel.
+type Servidor struct {
+	Cliente    Cliente
+	URLUI      string      // base da Temporal UI, ex.: http://localhost:8233
+	Prometheus *Prometheus // nil se a observabilidade estiver desligada (a aba Saúde explica como ligar)
+	Squad      string      // squad desta instalação, pré-selecionada no filtro
+	Janela     time.Duration
+	Limite     int
+}
+
+// Resposta é o corpo de /api/execucoes.
+type Resposta struct {
+	Atualizado time.Time  `json:"atualizado"`
+	Namespace  string     `json:"namespace"`
+	Execucoes  []Execucao `json:"execucoes"`
+	Erro       string     `json:"erro,omitempty"`
+}
+
+// Consulta monta o filtro de visibilidade: execuções com Etapa, abertas ou fechadas dentro da janela.
+func Consulta(agora time.Time, janela time.Duration) string {
+	desde := agora.Add(-janela).UTC().Format(time.RFC3339)
+	return fmt.Sprintf(`Etapa IS NOT NULL AND (ExecutionStatus = "Running" OR CloseTime > "%s")`, desde)
+}
+
+// Filtrar remove demonstrações já encerradas: elas só existem para mostrar o painel funcionando.
+func Filtrar(es []Execucao) []Execucao {
+	out := es[:0:0]
+	for _, e := range es {
+		if e.Demo && e.Status != "running" {
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// Handler devolve as rotas do painel.
+func (s *Servidor) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", s.pagina)
+	mux.HandleFunc("/api/execucoes", s.execucoes)
+	mux.HandleFunc("/api/metricas", s.metricas)
+	mux.Handle("/estatico/", http.FileServerFS(estatico))
+	return mux
+}
+
+func (s *Servidor) pagina(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	etapas := make([]map[string]string, len(Etapas))
+	for i, e := range Etapas {
+		etapas[i] = map[string]string{"id": e, "nome": i18n.T("painel.etapa." + e)}
+	}
+	textos := map[string]string{}
+	for _, k := range chavesPagina {
+		textos[k] = i18n.T("painel." + k)
+	}
+	cfg, _ := json.Marshal(map[string]any{
+		"idioma": i18n.Atual(), "namespace": s.Cliente.Namespace, "urlUI": s.URLUI, "metricas": s.Prometheus != nil,
+		"squad": s.Squad, "etapas": etapas, "textos": textos,
+	})
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:")
+	pagina.Execute(w, map[string]any{"Idioma": i18n.Atual(), "Titulo": i18n.T("painel.titulo"), "Config": string(cfg)})
+}
+
+// chavesPagina são os textos que a página usa no navegador (prefixo "painel.").
+var chavesPagina = []string{
+	"titulo", "atualizado", "atualizando", "ativas", "aguardando", "falhas", "concluidas",
+	"filtro_squad", "filtro_pais", "filtro_projeto", "filtro_busca", "todos", "mostrar_demo", "demo",
+	"vazio_titulo", "vazio_texto", "vazio_demo", "coluna_vazia", "erro", "abrir_temporal",
+	"iniciada", "status_running", "status_completed", "status_failed", "status_terminated", "status_canceled",
+	"status_timed_out", "status_continued_as_new", "sem_story", "outra_etapa",
+	// Navegação e controles
+	"pular", "aba_quadro", "aba_fluxo", "aba_saude", "tema", "tema_auto", "tema_claro", "tema_escuro",
+	"auto_atualizar", "desligado", "atualizar_agora", "periodo", "personalizado", "redefinir_zoom", "zoom_dica",
+	"ver_tabela", "expandir", "recolher", "sem_dados", "outras", "atalhos", "atalhos_texto", "fechar",
+	"col_instante", "col_story", "col_espera", "col_projeto",
+	// Fluxo (calculado das execuções)
+	"f_funil", "f_funil_desc", "f_idade", "f_idade_desc", "f_vazao", "f_vazao_desc", "f_squads", "f_squads_desc",
+	"f_espera", "f_espera_desc", "f_sem_espera", "f_lead", "f_lead_vazio", "f_em_fluxo",
+	// Saúde (Prometheus)
+	"m_desligado_titulo", "m_desligado_texto", "m_erro", "m_concluidos", "m_falhas", "m_backlog", "m_latencia", "m_erros",
+	"p_resultados", "p_resultados_desc", "p_backlog_fila", "p_backlog_fila_desc", "p_requisicoes", "p_requisicoes_desc",
+	"p_latencia_op", "p_latencia_op_desc", "p_erros_tipo", "p_erros_tipo_desc", "p_persistencia", "p_persistencia_desc",
+	"s_completed", "s_failed", "s_timed_out", "s_terminated", "s_canceled", "s_backlog", "s_p95", "s_erros",
+}
+
+func (s *Servidor) execucoes(w http.ResponseWriter, r *http.Request) {
+	ctx, cancelar := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancelar()
+	resp := Resposta{Atualizado: time.Now(), Namespace: s.Cliente.Namespace, Execucoes: []Execucao{}}
+	es, err := s.Cliente.Listar(ctx, Consulta(time.Now(), s.Janela), s.Limite)
+	if err != nil {
+		resp.Erro = err.Error()
+	} else {
+		resp.Execucoes = Filtrar(es)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(w).Encode(resp)
+}
+
+// metricas devolve os painéis da aba Saúde para o intervalo pedido (?inicio=&fim=, em segundos Unix).
+func (s *Servidor) metricas(w http.ResponseWriter, r *http.Request) {
+	ctx, cancelar := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancelar()
+	num := func(k string) int64 { n, _ := strconv.ParseInt(r.URL.Query().Get(k), 10, 64); return n }
+	inicio, fim, passo := Intervalo(time.Now(), num("inicio"), num("fim"))
+	resp := s.Prometheus.Coletar(ctx, s.Cliente.Namespace, inicio, fim, passo)
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(w).Encode(resp)
+}

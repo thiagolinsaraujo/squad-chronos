@@ -1,0 +1,91 @@
+# Worker da fábrica
+
+O `chronos-worker` executa os workflows da fábrica e as activities que rodam as CLIs de IA, o Git e os gates do produto. Contratos e decisões de desenho: [ADR 0006](../../docs/adr/0006-arquitetura-da-fabrica.md).
+
+## Rodar
+
+```sh
+make worker            # compila bin/chronos-worker
+bin/chronos-worker     # atende a orquestração e uma fila por CLI de IA instalada
+```
+
+O worker lê endereço e namespace de `~/.chronos/config.json` (gravado pelo `chronos install`). `chronos doctor` avisa quando não há worker no ar.
+
+| Opção | Variável | Padrão |
+|---|---|---|
+| `--endereco` | `TEMPORAL_ADDRESS` | Porta da instalação local |
+| `--namespace` | `TEMPORAL_NAMESPACE` | Namespace da instalação |
+| `--filas` | `CHRONOS_FILAS` | Uma fila `ia-<cli>` por CLI encontrada no PATH |
+| `--ambiente` | `CHRONOS_AMBIENTE` | Vazio; `macos` atende também `ia-<cli>-macos` |
+| `--orquestracao` | | `true`: atende também a fila de workflows |
+| `--paralelo` | | 2 activities simultâneas por fila |
+| `--pacotes` | `CHRONOS_PACOTES` | `~/.chronos/ecossistemas` |
+
+**Atenção:** as CLIs de IA rodam com aprovação automática dentro dos worktrees (`~/.chronos/worktrees`), porque o `bmad-build-auto` precisa executar scripts e testes sem perguntar. Em produção, rode o worker em container ou VM (`infra/workers/`). `CHRONOS_ARGS_CLAUDE`, `CHRONOS_ARGS_CODEX` e `CHRONOS_ARGS_GEMINI` substituem as opções padrão de cada CLI.
+
+## Usar a fábrica
+
+Com o worker no ar, os workflows são iniciados e acompanhados pelo instalador:
+
+```sh
+chronos fabrica onboarding <repo>            # fase 0: propõe o perfil do projeto
+chronos fabrica estado onboarding-<projeto> --proposta perfil.yaml
+chronos fabrica decidir onboarding-<projeto> aprovar --arquivo perfil.yaml
+
+chronos fabrica planejar <repo> --briefing @ideia.md  # fases 1 a 3, com aprovação a cada passo
+chronos fabrica sprint <repo>                # executa as stories em ordem
+chronos fabrica story <repo> <story>         # uma story só
+
+chronos fabrica pendentes                    # o que espera decisão humana
+chronos fabrica decidir <id> aprovar|retomar|devolver -m "comentário"
+chronos fabrica rotear <id> --revisao ia-gemini
+```
+
+O produto precisa ter o BMAD instalado (`_bmad/`). O painel (`chronos painel --abrir`) mostra a etapa de cada execução.
+
+## Contrato
+
+| Task queue | Registra |
+|---|---|
+| `chronos-orquestracao` | Workflows `OnboardingProjetoWorkflow`, `PlanejamentoWorkflow`, `SprintWorkflow`, `StoryWorkflow` |
+| `ia-claude`, `ia-codex`, `ia-gemini`, `ia-<cli>-<ambiente>` | Activities (lista no ADR 0006) |
+
+Signals `decidir` e `alterarRoteamento`; query `estado`. Os nomes ficam em `domain/contrato.go` e não mudam sem ADR.
+
+## Estrutura
+
+| Pasta | Conteúdo |
+|---|---|
+| `domain/` | Contrato, roteamento, prompts, leitura de resultados e plano de gates. Sem I/O: é o que os workflows podem chamar |
+| `workflows/` | Os quatro workflows; só APIs do SDK |
+| `activities/` | Efeitos colaterais: worktree, skill, gates, perfil e arquivos de sprint |
+| `adapters/` | Processos, CLIs de IA e Git |
+| `worker/` | `main` do binário |
+| `tests/` | Workflows com o ambiente de teste do SDK, replay e integração |
+
+## Testes
+
+```sh
+make worker-test        # unitários, workflows simulados e replay
+make worker-lint        # workflowcheck: determinismo dos workflows
+make worker-integracao  # onboarding e story em um servidor Temporal de teste, com CLIs de IA falsas
+```
+
+### Mudar um workflow
+
+1. Proteja a mudança com `workflow.GetVersion`.
+2. Rode `make worker-test`: o replay reexecuta os históricos de `tests/testdata/`. Se falhar, a mudança quebra execuções em andamento.
+3. Exporte um histórico que passe pelo caminho novo e acrescente em `tests/testdata/`:
+
+```sh
+temporal workflow show --output json -n chronos-dev -w <workflow-id> > tests/testdata/<nome>.json
+```
+
+Remova caminhos e nomes da máquina do arquivo antes de versionar.
+
+## Limites conhecidos
+
+- Subagentes no Codex e no Gemini não foram validados com uma story real; a implementação fica em `ia-claude` por padrão.
+- `spec_checkpoint` do `stories.yaml` não é atendido.
+- O worker conecta sem TLS nem API key (ADR 0007).
+- Métricas do SDK não são exportadas.

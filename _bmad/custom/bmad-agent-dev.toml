@@ -1,5 +1,6 @@
 [agent]
 persistent_facts = [
   "file:{project-root}/docs/temporal/guia-temporal.md",
-  "Projeto orquestrado com Temporal. O SDK (Go, Java, TypeScript ou Python) é decidido no ADR docs/adr/0002-escolha-sdk-temporal.md — não assuma linguagem antes dessa decisão.",
+  "Projeto orquestrado com Temporal. Os workers da fábrica são em Go (go.temporal.io/sdk, ADR 0002); determinismo garantido por APIs do SDK, workflowcheck e testes de replay. Produtos podem usar qualquer ecossistema (ADR 0004).",
+  "Ao trabalhar em um produto, siga o pacote de ecossistema do componente (.chronos/ecossistemas/<id>.md) e rode os comandos de gate resolvidos pelo perfil .chronos/projeto.yaml antes de concluir.",
 ]

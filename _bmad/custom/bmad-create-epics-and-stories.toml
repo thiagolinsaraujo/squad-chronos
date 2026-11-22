@@ -2,4 +2,5 @@
 persistent_facts = [
   "file:{project-root}/docs/temporal/guia-temporal.md",
   "Cada story que cria ou altera workflow deve ter critérios de aceite para: teste com ambiente de teste do SDK, teste de replay (se o workflow já existir) e nomes de task queue/workflow/activity explícitos.",
+  "Toda story indica o(s) componente(s) do perfil .chronos/projeto.yaml que altera; stories que cruzam componentes têm critérios de aceite dos dois lados do contrato.",
 ]
