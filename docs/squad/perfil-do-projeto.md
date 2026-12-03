@@ -85,3 +85,5 @@ O onboarding valida o perfil antes de gravar:
 - `arquitetura` está entre as suportadas pelo pacote;
 - `caminho` existe (projeto existente) ou está planejado na arquitetura (greenfield);
 - não há dois componentes com o mesmo `caminho` ou `id`.
+
+A verificação de cada story repete a validação no worktree. Com erro, aparece o gate vermelho `perfil/configuracao` e **nenhum gate roda**, nem dos componentes não afetados. O caminho de cada componente verificado também precisa ser uma pasta dentro do repositório. Para sair: corrija as causas listadas no `projeto.yaml` ou na estrutura de pastas.

@@ -127,6 +127,32 @@ func TestStoryGateVermelhoVoltaParaImplementacaoComASaida(t *testing.T) {
 	env.AssertExpectations(t)
 }
 
+// Story 1.6: a recusa do plano segue o caminho de gate vermelho e não chega à revisão nem à integração.
+func TestStoryPlanoRecusadoNaoChegaARevisao(t *testing.T) {
+	env := ambiente(t)
+	recusa := domain.SaidaVerificacoes{Gates: []domain.ResultadoGate{{
+		Componente: domain.ComponenteDoPerfil, Gate: domain.GateConfiguracao, Obrigatorio: true,
+		Status: domain.GateFalhou, Saida: "causa do plano",
+	}}}
+	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(recusa, nil).Times(2)
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, mock.MatchedBy(func(in domain.EntradaSkill) bool {
+		return in.Skill == domain.SkillBuildAuto && !strings.Contains(in.Prompt, "causa do plano")
+	})).Return(feito, nil).Once()
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, mock.MatchedBy(func(in domain.EntradaSkill) bool {
+		return in.Skill == domain.SkillBuildAuto && strings.Contains(in.Prompt, "causa do plano")
+	})).Return(feito, nil).Once()
+	decidir(env, time.Hour, domain.Decisao{Acao: domain.AcaoDevolver})
+
+	env.ExecuteWorkflow(domain.WorkflowStory, entradaStory())
+	require.NoError(t, env.GetWorkflowError())
+	var res domain.ResultadoStory
+	require.NoError(t, env.GetWorkflowResult(&res))
+	require.Equal(t, domain.EtapaDevolvida, res.Etapa)
+	require.NotContains(t, etapas(t, env), domain.EtapaRevisao)
+	require.NotContains(t, etapas(t, env), domain.EtapaIntegracao)
+	env.AssertExpectations(t)
+}
+
 func TestStoryNoLimiteEsperaDecisaoERetoma(t *testing.T) {
 	env := ambiente(t)
 	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillBuildAuto)).Return(feito, nil).Times(2)

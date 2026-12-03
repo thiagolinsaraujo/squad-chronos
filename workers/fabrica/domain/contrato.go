@@ -436,6 +436,12 @@ const (
 	GatePulado = "pulado"
 )
 
+// Identificação do resultado que recusa um plano de gates incompleto. Não é gate de pacote: não tem comando.
+const (
+	ComponenteDoPerfil = "perfil"
+	GateConfiguracao   = "configuracao"
+)
+
 // ResultadoGate é o resultado de um gate em um componente.
 type ResultadoGate struct {
 	Componente  string `json:"componente"`

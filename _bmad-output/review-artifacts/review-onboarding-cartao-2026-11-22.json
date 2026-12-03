@@ -1,0 +1,738 @@
+[
+ {
+  "id": "A01",
+  "lens": "adversarial",
+  "location": "epics.md:313-347, epics.md:380-404",
+  "trigger_condition": "O canal não é autenticado: X-Channel é um cabeçalho que qualquer um preenche",
+  "guard_snippet": "Story de autenticação do canal (OAuth2 client credentials ou mTLS) antes da 1.6; canal vem da credencial",
+  "potential_consequence": "Qualquer chamador age como qualquer canal"
+ },
+ {
+  "id": "A02",
+  "lens": "adversarial",
+  "location": "epics.md:380-404, epics.md:406-434, epics.md:436-460",
+  "trigger_condition": "Nenhuma operação por id confere o dono da proposta",
+  "guard_snippet": "Autorização por canal em GET, PATCH, DELETE e envio, com @SEC entre dois canais",
+  "potential_consequence": "Um canal lê, altera ou cancela proposta de outro (BOLA)"
+ },
+ {
+  "id": "A03",
+  "lens": "adversarial",
+  "location": "epics.md:349-378, epics.md:587-611",
+  "trigger_condition": "CPF com proposta ativa devolve a proposta existente, com id e nome, a qualquer canal",
+  "guard_snippet": "Devolver só ao canal dono; aos demais, resposta que não revele dados nem existência",
+  "potential_consequence": "Com um CPF, descobre-se quem é cliente e obtém-se o id para alterar contato"
+ },
+ {
+  "id": "A04",
+  "lens": "adversarial",
+  "location": "epics.md:518-555",
+  "trigger_condition": "A renda declarada pelo canal define o limite e não há controle de nova tentativa",
+  "guard_snippet": "PM define prova de renda ou teto por canal, carência após recusa e limite de tentativas",
+  "potential_consequence": "Declarar R$ 10.000 rende o teto; a recusa é contornada repetindo com renda maior"
+ },
+ {
+  "id": "A05",
+  "lens": "adversarial",
+  "location": "epics.md:278-311, epics.md:557-585",
+  "trigger_condition": "POST e envio não idempotentes são repetidos em timeout e 5xx",
+  "guard_snippet": "Não repetir automaticamente escrita de resultado desconhecido; reconciliar antes",
+  "potential_consequence": "Duas applications e possivelmente duas contas, contra o objetivo do produto"
+ },
+ {
+  "id": "A06",
+  "lens": "adversarial",
+  "location": "epics.md:557-585, arquitetura-tecnica.md:217",
+  "trigger_condition": "409 vira SUBMITTED sem application_id e sem provar que a conta é desta proposta",
+  "guard_snippet": "Estado de reconciliação e correlação confiável; 409 de origem desconhecida não é sucesso",
+  "potential_consequence": "O evento não acha a proposta, que vira FAILED com a conta aberta"
+ },
+ {
+  "id": "A07",
+  "lens": "adversarial",
+  "location": "epics.md:648-677, epics.md:679-707",
+  "trigger_condition": "O evento não tem autenticidade nem conferência de programa, documento e conta",
+  "guard_snippet": "Política da fila por SourceArn, validação de esquema e de correlação, @SEC de evento forjado",
+  "potential_consequence": "Quem publica na fila vincula uma conta qualquer a uma proposta"
+ },
+ {
+  "id": "A08",
+  "lens": "adversarial",
+  "location": "epics.md:207-237, arquitetura-tecnica.md:229",
+  "trigger_condition": "Emulador com --auth off, acessível a todos os pods, guarda segredos e a chave KMS",
+  "guard_snippet": "NetworkPolicy, identidade por carga e registro do desvio em relação ao real",
+  "potential_consequence": "Qualquer pod lê a credencial da Pismo e decifra dados pessoais"
+ },
+ {
+  "id": "A09",
+  "lens": "adversarial",
+  "location": "epics.md:207-237, arquitetura-tecnica.md:264",
+  "trigger_condition": "O certificado do emulador é baixado sem origem confiável",
+  "guard_snippet": "Distribuir a CA por canal confiável e testar certificado trocado",
+  "potential_consequence": "A validação de TLS aceita o certificado de um intermediário"
+ },
+ {
+  "id": "A10",
+  "lens": "adversarial",
+  "location": "epics.md:176-205, arquitetura-tecnica.md:249",
+  "trigger_condition": "GitOps automático com prune, sem credencial nem autorização definida no Git e no Argo CD",
+  "guard_snippet": "Credenciais geradas, push restrito e só commit com gates verdes chega ao espelho",
+  "potential_consequence": "Um push implanta ou apaga cargas sem passar pela fábrica"
+ },
+ {
+  "id": "A11",
+  "lens": "adversarial",
+  "location": "epics.md:239-276, epics.md:466-494",
+  "trigger_condition": "POST /__sim/scenarios não tem proteção",
+  "guard_snippet": "Habilitar só em teste, em porta separada e fora do overlay base",
+  "potential_consequence": "O controle de falhas vira superfície de ataque"
+ },
+ {
+  "id": "A12",
+  "lens": "adversarial",
+  "location": "epics.md:709-737",
+  "trigger_condition": "A lista de FAILED é global, qualquer canal a consulta",
+  "guard_snippet": "Papel de operador separado e filtro por dono",
+  "potential_consequence": "Vaza a carteira de pendências de todos os canais"
+ },
+ {
+  "id": "A13",
+  "lens": "adversarial",
+  "location": "epics.md:709-737, refinamento-onboarding.md:103",
+  "trigger_condition": "Reprocessamento manual está no refinamento e não tem FR nem story",
+  "guard_snippet": "Story de operação de pendência, com papel, auditoria e idempotência",
+  "potential_consequence": "FAILED é beco sem saída"
+ },
+ {
+  "id": "A14",
+  "lens": "adversarial",
+  "location": "epics.md:769-793",
+  "trigger_condition": "FAILED e DRAFT com falha de expiração nunca são apagados e ACCOUNT_CREATED não tem prazo",
+  "guard_snippet": "PM e privacidade definem retenção para todos os estados",
+  "potential_consequence": "Dado pessoal guardado sem prazo, contra a LGPD"
+ },
+ {
+  "id": "A15",
+  "lens": "adversarial",
+  "location": "general",
+  "trigger_condition": "Não há requisito de direitos do titular, base legal nem auditoria de acesso a dado pessoal",
+  "guard_snippet": "Definir o que cabe ao serviço e criar stories de exclusão, correção e auditoria",
+  "potential_consequence": "O produto trata CPF e renda sem responder a pedido do titular"
+ },
+ {
+  "id": "A16",
+  "lens": "adversarial",
+  "location": "epics.md:313-347, epics.md:349-378, arquitetura-tecnica.md:204",
+  "trigger_condition": "A idempotência guarda resposta e hash do corpo sem exigir cifra nem HMAC",
+  "guard_snippet": "Cifrar a resposta, usar HMAC no hash e apagar junto com a proposta",
+  "potential_consequence": "CPF e dados pessoais ficam recuperáveis fora do item protegido"
+ },
+ {
+  "id": "A17",
+  "lens": "adversarial",
+  "location": "epics.md:380-404",
+  "trigger_condition": "O nome volta em claro e as regras de máscara não estão definidas",
+  "guard_snippet": "Máscara por campo com exemplos; nome só se o PM justificar",
+  "potential_consequence": "Exposição desnecessária e testes sem resultado esperado"
+ },
+ {
+  "id": "A18",
+  "lens": "adversarial",
+  "location": "epics.md:557-585",
+  "trigger_condition": "O motivo devolvido pela Pismo vai ao canal e a FAILED como texto livre",
+  "guard_snippet": "Mapear para códigos próprios por lista de permissões",
+  "potential_consequence": "Dado pessoal ou detalhe interno da Pismo vaza"
+ },
+ {
+  "id": "A19",
+  "lens": "adversarial",
+  "location": "epics.md:313-347, epics.md:406-434, epics.md:709-737",
+  "trigger_condition": "Não há rate limit, tamanho máximo de corpo nem quota",
+  "guard_snippet": "NFR de abuso por canal e cenários @SEC com 429 e 413",
+  "potential_consequence": "Enumeração de CPF e esgotamento de recurso"
+ },
+ {
+  "id": "A20",
+  "lens": "adversarial",
+  "location": "epics.md:795-820",
+  "trigger_condition": "/metrics sai na mesma porta publicada da API",
+  "guard_snippet": "Porta interna separada, com cenário de acesso negado",
+  "potential_consequence": "Volume e falhas do negócio ficam públicos"
+ },
+ {
+  "id": "A21",
+  "lens": "adversarial",
+  "location": "epics.md:313-347, epics.md:23",
+  "trigger_condition": "Nenhum FR diz de onde vem program_id, embora a unicidade dependa dele",
+  "guard_snippet": "PM decide: configuração ou programas autorizados por canal",
+  "potential_consequence": "Unicidade e autorização por programa não são implementáveis"
+ },
+ {
+  "id": "A22",
+  "lens": "adversarial",
+  "location": "epics.md:518-555, arquitetura-tecnica.md:105",
+  "trigger_condition": "Dinheiro sem tipo, moeda, escala nem arredondamento",
+  "guard_snippet": "Centavos inteiros ou decimal exato, com cenários de fronteira",
+  "potential_consequence": "Limite concedido errado por ponto flutuante"
+ },
+ {
+  "id": "A23",
+  "lens": "adversarial",
+  "location": "epics.md:239-276, arquitetura-tecnica.md:357",
+  "trigger_condition": "Token e envelope de evento do simulador não foram conferidos no contrato da Pismo",
+  "guard_snippet": "Conferir campo a campo e versionar o contrato",
+  "potential_consequence": "Todos os testes passam contra uma Pismo que não existe"
+ },
+ {
+  "id": "A24",
+  "lens": "adversarial",
+  "location": "epics.md:71",
+  "trigger_condition": "Não há orçamento de performance",
+  "guard_snippet": "PM define p95, erros e vazão por rota e para o worker",
+  "potential_consequence": "O gate de performance não tem critério de aprovação"
+ },
+ {
+  "id": "A25",
+  "lens": "adversarial",
+  "location": "epics.md:125-143",
+  "trigger_condition": "Nenhuma história tem risco, caminho crítico ou superfície exposta",
+  "guard_snippet": "Classificar por story, com piso no perfil",
+  "potential_consequence": "Não se decide design, mutação, 8A nem aprovação do tech lead"
+ },
+ {
+  "id": "A26",
+  "lens": "adversarial",
+  "location": "general",
+  "trigger_condition": "Os 127 cenários são Markdown, sem bloco gherkin nem id @AC-n",
+  "guard_snippet": "Converter com id estável por story",
+  "potential_consequence": "Não há hash a aprovar nem ligação entre cenário e teste"
+ },
+ {
+  "id": "A27",
+  "lens": "adversarial",
+  "location": "general",
+  "trigger_condition": "Nenhum cenário é marcado @SEC e quase não há caso de abuso",
+  "guard_snippet": "Cenários de abuso em toda story sensível ou exposta",
+  "potential_consequence": "As histórias sensíveis não passam no refinamento"
+ },
+ {
+  "id": "A28",
+  "lens": "adversarial",
+  "location": "epics.md:1-3",
+  "trigger_condition": "status draft, sem PM, sem aprovação por história, sem commit e sem remoto",
+  "guard_snippet": "Primeiro commit, remoto com branch protegido, conta do worker e PR por história",
+  "potential_consequence": "Nenhuma story pode iniciar"
+ },
+ {
+  "id": "A29",
+  "lens": "adversarial",
+  "location": "epics.md:72",
+  "trigger_condition": "NFR10 lista cinco gates: faltam instalar, arquitetura, integração, aceitação e os de segurança",
+  "guard_snippet": "Referenciar os ADRs 0008 e 0009 e fixar os obrigatórios no perfil",
+  "potential_consequence": "Teste de adapter e de arquitetura pode falhar sem bloquear"
+ },
+ {
+  "id": "A30",
+  "lens": "adversarial",
+  "location": "general",
+  "trigger_condition": "Nenhuma story prevê teste mutante e o pacote Go não tem ferramenta nem comando de mutação",
+  "guard_snippet": "Escolher e validar a ferramenta no pacote antes das stories de risco médio e alto",
+  "potential_consequence": "Os 100% não são verificáveis no componente principal"
+ },
+ {
+  "id": "A31",
+  "lens": "adversarial",
+  "location": "epics.md:149-174, epics.md:852-884",
+  "trigger_condition": "go test e terraform test saem com 0 sem teste nenhum (reproduzido)",
+  "guard_snippet": "Gate exige testes executados maior que zero, em relatório legível por máquina",
+  "potential_consequence": "Esqueleto e IaC ficam verdes sem teste"
+ },
+ {
+  "id": "A32",
+  "lens": "adversarial",
+  "location": "epics.md:149-174",
+  "trigger_condition": "A story cria o perfil que precisa existir para ela ser despachada (reproduzido: PerfilAusente)",
+  "guard_snippet": "Fazer onboarding com perfil manual dos quatro componentes antes da 1.1",
+  "potential_consequence": "A fábrica falha antes da primeira story"
+ },
+ {
+  "id": "A33",
+  "lens": "adversarial",
+  "location": "epics.md:149-174, README.md:20",
+  "trigger_condition": "O onboarding não abre worktree sem commit nem aceita o perfil vazio que sugere (reproduzido)",
+  "guard_snippet": "Commit inicial e perfil enviado com --arquivo; documentar greenfield",
+  "potential_consequence": "O primeiro comando do README não conclui"
+ },
+ {
+  "id": "A34",
+  "lens": "adversarial",
+  "location": "epics.md:176-205, epics.md:207-237",
+  "trigger_condition": "O componente deploy não tem ecossistema: Kustomize é recusado (reproduzido)",
+  "guard_snippet": "Criar o pacote de ecossistema de manifestos Kubernetes na fábrica",
+  "potential_consequence": "Stories com deploy ficam sem gate válido"
+ },
+ {
+  "id": "A35",
+  "lens": "adversarial",
+  "location": "epics.md:239-276, epics.md:852-884",
+  "trigger_condition": "Stories criam componente no perfil durante a própria execução",
+  "guard_snippet": "Declarar todos os componentes no onboarding; com a 1.8 da fábrica valem as regras do SHA base",
+  "potential_consequence": "O componente novo não é verificado pelos próprios gates"
+ },
+ {
+  "id": "A36",
+  "lens": "adversarial",
+  "location": "epics.md:852-884, epics.md:908-941",
+  "trigger_condition": "O aceite exige apply e destroy, que a fábrica proíbe à IA",
+  "guard_snippet": "PM e tech lead decidem: execução humana ou exceção restrita ao emulador em sandbox",
+  "potential_consequence": "A Feature 4 trava ou viola a regra de efeito externo"
+ },
+ {
+  "id": "A37",
+  "lens": "adversarial",
+  "location": "epics.md:176-205, epics.md:207-237, epics.md:822-846",
+  "trigger_condition": "O aceite exige criar cluster e commit com push, incompatível com o sandbox sem socket do Docker",
+  "guard_snippet": "Separar o verificável no sandbox do aceite de ambiente em daemon isolado",
+  "potential_consequence": "As stories não fecham na fábrica definida"
+ },
+ {
+  "id": "A38",
+  "lens": "adversarial",
+  "location": "epics.md:149-174, epics.md:886-906, epics.md:908-941",
+  "trigger_condition": "Cenários inspecionam documento ou estado da story, sem comportamento executável",
+  "guard_snippet": "Reescrever com resultado automatizável ou mover para definição de pronto",
+  "potential_consequence": "Não há teste de aceitação que falhe por asserção"
+ },
+ {
+  "id": "A39",
+  "lens": "adversarial",
+  "location": "epics.md:149-174, epics.md:176-205, epics.md:207-237",
+  "trigger_condition": "História técnica greenfield não tem comportamento anterior para teste de regressão verde",
+  "guard_snippet": "Tratar capacidade nova como mudança de comportamento, com teste vermelho",
+  "potential_consequence": "A etapa 3 não tem como passar"
+ },
+ {
+  "id": "A40",
+  "lens": "adversarial",
+  "location": "epics.md:176-205, epics.md:313-347, epics.md:518-555, epics.md:822-846",
+  "trigger_condition": "Quatro stories acumulam entregas independentes",
+  "guard_snippet": "Dividir: cluster/GitOps/imagens; contrato/criação/cifra; validação/crédito/envio; e2e/recuperação",
+  "potential_consequence": "Estouram o teto de correções e geram diff difícil de revisar"
+ },
+ {
+  "id": "A41",
+  "lens": "adversarial",
+  "location": "epics.md:313-347, epics.md:466-494, epics.md:617-646",
+  "trigger_condition": "Stories entre componentes não testam os dois lados do contrato",
+  "guard_snippet": "Critério de produtor e consumidor, e bloco contratos no perfil",
+  "potential_consequence": "Simulador e serviço divergem com testes verdes"
+ },
+ {
+  "id": "A42",
+  "lens": "adversarial",
+  "location": "epics.md:313-347",
+  "trigger_condition": "O OpenAPI só cobre POST, as outras rotas não exigem contrato",
+  "guard_snippet": "Cada story que cria rota atualiza o contrato e testa compatibilidade",
+  "potential_consequence": "AR5 é descumprido da 1.7 em diante"
+ },
+ {
+  "id": "A43",
+  "lens": "adversarial",
+  "location": "epics.md:822-846",
+  "trigger_condition": "O teste ponta a ponta só chega na 24ª story",
+  "guard_snippet": "Fatia e2e mínima na 1.6, ampliada por feature",
+  "potential_consequence": "Erro de integração aparece no fim"
+ },
+ {
+  "id": "A44",
+  "lens": "adversarial",
+  "location": "epics.md:131",
+  "trigger_condition": "A Feature 2 promete a decisão na hora, mas SUBMITTED ainda pode virar FAILED",
+  "guard_snippet": "Descrever como aceita para processamento",
+  "potential_consequence": "O canal comunica conta aprovada antes de existir"
+ },
+ {
+  "id": "A45",
+  "lens": "adversarial",
+  "location": "epics.md:518-555, epics.md:39",
+  "trigger_condition": "NFR3 pede quem decidiu, a story guarda a regra sem versão",
+  "guard_snippet": "Guardar identificador e versão da regra e as entradas cifradas",
+  "potential_consequence": "A decisão de crédito não é auditável"
+ },
+ {
+  "id": "A46",
+  "lens": "adversarial",
+  "location": "README.md:14",
+  "trigger_condition": "O README diz que só existem dois documentos e manda rodar planejar, mas epics.md já existe",
+  "guard_snippet": "Atualizar o README e entrar pelo refinamento",
+  "potential_consequence": "O planejamento pode sobrescrever a quebra atual"
+ },
+ {
+  "id": "B01",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:313-347",
+  "trigger_condition": "Processo cai após gravar e antes de criar na Pismo",
+  "guard_snippet": "Estado CREATING com reconciliação",
+  "potential_consequence": "DRAFT sem application_id prende o CPF"
+ },
+ {
+  "id": "B02",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:349-378",
+  "trigger_condition": "Segunda requisição chega com a criação em andamento",
+  "guard_snippet": "Aguardar ou responder 409 em processamento",
+  "potential_consequence": "Canal recebe proposta inutilizável"
+ },
+ {
+  "id": "B03",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:349-378",
+  "trigger_condition": "Mesma chave usada em outra operação ou proposta",
+  "guard_snippet": "Escopo por canal, rota, proposta e chave",
+  "potential_consequence": "Resposta de uma operação devolvida em outra"
+ },
+ {
+  "id": "B04",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:349-378",
+  "trigger_condition": "TTL do DynamoDB ainda não removeu item vencido",
+  "guard_snippet": "Comparar expiresAt na leitura",
+  "potential_consequence": "Chave não é reutilizável após 24 horas"
+ },
+ {
+  "id": "B05",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:313-347",
+  "trigger_condition": "CPF formatado, repetido ou com zeros à esquerda",
+  "guard_snippet": "Normalizar como texto e rejeitar sequências iguais",
+  "potential_consequence": "Duplicidade ou CPF inválido aceito"
+ },
+ {
+  "id": "B06",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:313-347",
+  "trigger_condition": "Nome vazio, só espaços ou Unicode no limite",
+  "guard_snippet": "Normalizar e definir limite em caracteres",
+  "potential_consequence": "400 tardio da Pismo"
+ },
+ {
+  "id": "B07",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:313-347, epics.md:406-434",
+  "trigger_condition": "Campo desconhecido como status, accountId ou company",
+  "guard_snippet": "Esquema fechado com 422",
+  "potential_consequence": "Atribuição em massa de campos internos"
+ },
+ {
+  "id": "B08",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:406-434",
+  "trigger_condition": "PATCH com null, vazio ou lista vazia",
+  "guard_snippet": "Definir semântica de limpar e omitir",
+  "potential_consequence": "Dado apagado ou mantido por engano"
+ },
+ {
+  "id": "B09",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:406-434",
+  "trigger_condition": "Pismo aceita PATCH e a gravação local falha",
+  "guard_snippet": "Intenção persistida e reconciliação",
+  "potential_consequence": "Estados divergentes em silêncio"
+ },
+ {
+  "id": "B10",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:406-434",
+  "trigger_condition": "PATCH repetido com telefones",
+  "guard_snippet": "Confirmar semântica de coleção na Pismo",
+  "potential_consequence": "Telefones duplicados na conta"
+ },
+ {
+  "id": "B11",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:436-460",
+  "trigger_condition": "Cancelamento concorre com envio já iniciado",
+  "guard_snippet": "Trava de intenção antes da chamada externa",
+  "potential_consequence": "Conta criada para proposta cancelada"
+ },
+ {
+  "id": "B12",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:436-460",
+  "trigger_condition": "Pismo cancelou e a repetição recebe 400",
+  "guard_snippet": "Tratar já cancelada como sucesso verificado",
+  "potential_consequence": "Proposta nunca chega a CANCELLED"
+ },
+ {
+  "id": "B13",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:278-311",
+  "trigger_condition": "Pismo responde 429 ou 408",
+  "guard_snippet": "Repetir 429 com Retry-After e classificar 408",
+  "potential_consequence": "Falha definitiva por oscilação"
+ },
+ {
+  "id": "B14",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:278-311",
+  "trigger_condition": "Várias chamadas renovam o token juntas",
+  "guard_snippet": "Renovação única compartilhada",
+  "potential_consequence": "Rajada derruba o endpoint de token"
+ },
+ {
+  "id": "B15",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:278-311",
+  "trigger_condition": "Retentativas excedem o prazo da requisição do canal",
+  "guard_snippet": "Orçamento total de tempo",
+  "potential_consequence": "Canal repete enquanto o envio continua"
+ },
+ {
+  "id": "B16",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:518-555",
+  "trigger_condition": "Renda zero, negativa, fracionária ou gigantesca",
+  "guard_snippet": "Faixa e escala com exemplos de fronteira",
+  "potential_consequence": "Overflow ou limite inválido"
+ },
+ {
+  "id": "B17",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:518-555",
+  "trigger_condition": "Renda em 1499,99, 1500 e 10000",
+  "guard_snippet": "Esquema do Cenário com os três valores",
+  "potential_consequence": "Mutantes de fronteira sobrevivem"
+ },
+ {
+  "id": "B18",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:518-555",
+  "trigger_condition": "Nascido em 29/02, data futura ou virada UTC",
+  "guard_snippet": "Fuso de São Paulo e regra explícita",
+  "potential_consequence": "Menor aprovado ou adulto recusado"
+ },
+ {
+  "id": "B19",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:518-555",
+  "trigger_condition": "Recusa gravada e cancelamento na Pismo falha",
+  "guard_snippet": "Pendência de cancelamento idempotente",
+  "potential_consequence": "Rascunho ativo órfão na Pismo"
+ },
+ {
+  "id": "B20",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:557-585",
+  "trigger_condition": "Repetição recebe 400 porque o envio anterior funcionou",
+  "guard_snippet": "Reconciliar antes de FAILED",
+  "potential_consequence": "Conta criada marcada como falha"
+ },
+ {
+  "id": "B21",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:557-585",
+  "trigger_condition": "PATCH ocorre entre timeout e nova tentativa",
+  "guard_snippet": "Congelar corpo e decisão ao iniciar envio",
+  "potential_consequence": "Conta e registro local divergem"
+ },
+ {
+  "id": "B22",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:557-585",
+  "trigger_condition": "Envio repetido reenvia endereços que a Pismo acrescenta",
+  "guard_snippet": "Registrar e reconciliar endereços enviados",
+  "potential_consequence": "Dois endereços de correspondência"
+ },
+ {
+  "id": "B23",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:557-585",
+  "trigger_condition": "Timeout e o canal nunca repete",
+  "guard_snippet": "Prazo e rotina para envio iniciado",
+  "potential_consequence": "DRAFT preso com conta possivelmente aberta"
+ },
+ {
+  "id": "B24",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:557-585",
+  "trigger_condition": "5xx persistente diferente de timeout",
+  "guard_snippet": "Definir resposta e estado após esgotar",
+  "potential_consequence": "Resultado indefinido para o canal"
+ },
+ {
+  "id": "B25",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:557-585",
+  "trigger_condition": "Chave repetida após a proposta sair de DRAFT",
+  "guard_snippet": "Avaliar idempotência antes do estado",
+  "potential_consequence": "409 no lugar da resposta original"
+ },
+ {
+  "id": "B26",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:587-611",
+  "trigger_condition": "Envio direto dá timeout antes do application_id",
+  "guard_snippet": "Reconciliar por correlação persistida",
+  "potential_consequence": "Evento descartado e conta perdida"
+ },
+ {
+  "id": "B27",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:587-611",
+  "trigger_condition": "Envio direto com crédito recusado",
+  "guard_snippet": "Cenário sem chamada alguma à Pismo",
+  "potential_consequence": "Application criada para recusado"
+ },
+ {
+  "id": "B28",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:496-516",
+  "trigger_condition": "Vencimento do programa muda após a escolha",
+  "guard_snippet": "Revalidar no envio",
+  "potential_consequence": "400 e FAILED evitável"
+ },
+ {
+  "id": "B29",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:679-707",
+  "trigger_condition": "Evento chega antes do mapeamento da application",
+  "guard_snippet": "Guardar e reprocessar antes de descartar",
+  "potential_consequence": "Conta real fica sem proposta"
+ },
+ {
+  "id": "B30",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:679-707",
+  "trigger_condition": "succeeded para CANCELLED, EXPIRED, DECLINED ou apagada",
+  "guard_snippet": "Pendência de divergência",
+  "potential_consequence": "Conta existente some do serviço"
+ },
+ {
+  "id": "B31",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:679-707",
+  "trigger_condition": "Segundo evento traz accountId diferente",
+  "guard_snippet": "Não sobrescrever e alertar",
+  "potential_consequence": "Vínculo de conta adulterado"
+ },
+ {
+  "id": "B32",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:679-707",
+  "trigger_condition": "Mesmo evento republicado com outro id",
+  "guard_snippet": "Deduplicar por application e tipo",
+  "potential_consequence": "Efeito duplicado"
+ },
+ {
+  "id": "B33",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:679-707",
+  "trigger_condition": "Banco fora durante três entregas",
+  "guard_snippet": "Backoff e reprocessamento da fila morta",
+  "potential_consequence": "Evento válido preso na DLQ"
+ },
+ {
+  "id": "B34",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:709-737",
+  "trigger_condition": "succeeded atrasado para FAILED por 400",
+  "guard_snippet": "Transição explícita por motivo",
+  "potential_consequence": "Resultado indefinido"
+ },
+ {
+  "id": "B35",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:709-737",
+  "trigger_condition": "FAILED recebe nova proposta do mesmo CPF",
+  "guard_snippet": "Definir se FAILED é ativa",
+  "potential_consequence": "CPF preso ou conta duplicada"
+ },
+ {
+  "id": "B36",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:709-737",
+  "trigger_condition": "Cursor inválido ou status diferente de FAILED",
+  "guard_snippet": "Validar com 422 e limitar página",
+  "potential_consequence": "Erro interno ou varredura da tabela"
+ },
+ {
+  "id": "B37",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:739-767",
+  "trigger_condition": "Rascunho com exatamente 30 dias ou editado ontem",
+  "guard_snippet": "Definir limite inclusivo e base do prazo",
+  "potential_consequence": "Expiração antecipada"
+ },
+ {
+  "id": "B38",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:739-767",
+  "trigger_condition": "Rascunho vencido com envio iniciado",
+  "guard_snippet": "Excluir da expiração e reconciliar",
+  "potential_consequence": "Conta viva em proposta expirada"
+ },
+ {
+  "id": "B39",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:739-767",
+  "trigger_condition": "Rascunho vencido sem application_id",
+  "guard_snippet": "Expirar localmente com registro de órfã",
+  "potential_consequence": "Rotina falha para sempre"
+ },
+ {
+  "id": "B40",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:769-793",
+  "trigger_condition": "TTL nativo demora mais de 24 horas",
+  "guard_snippet": "Exclusão ativa pela rotina",
+  "potential_consequence": "Prazo de retenção descumprido"
+ },
+ {
+  "id": "B41",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:769-793",
+  "trigger_condition": "Exclusão parcial dos itens ligados",
+  "guard_snippet": "Exclusão idempotente retomável",
+  "potential_consequence": "Índice órfão prende o CPF"
+ },
+ {
+  "id": "B42",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:313-347, epics.md:769-793",
+  "trigger_condition": "Chave HMAC ou KMS é rotacionada",
+  "guard_snippet": "Versionar chaves e plano de migração",
+  "potential_consequence": "Unicidade quebra ou dado fica ilegível"
+ },
+ {
+  "id": "B43",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:380-404",
+  "trigger_condition": "Todas as rotas exigem X-Channel, inclusive healthz",
+  "guard_snippet": "Isentar sondas explicitamente",
+  "potential_consequence": "Pods nunca ficam prontos"
+ },
+ {
+  "id": "B44",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:176-205",
+  "trigger_condition": "make images com árvore de trabalho suja",
+  "guard_snippet": "Recusar ou construir do commit",
+  "potential_consequence": "Tag não representa o código"
+ },
+ {
+  "id": "B45",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:207-237",
+  "trigger_condition": "Bootstrap falha ou emulador não fica pronto",
+  "guard_snippet": "Timeout e falha visível",
+  "potential_consequence": "Sincronização presa"
+ },
+ {
+  "id": "B46",
+  "lens": "edge-case-hunter",
+  "location": "epics.md:852-884, epics.md:908-941",
+  "trigger_condition": "make falha antes de encerrar o emulador",
+  "guard_snippet": "Limpeza garantida na saída",
+  "potential_consequence": "Container e porta ficam presos"
+ }
+]

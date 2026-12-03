@@ -1,5 +1,5 @@
 ---
-status: approved
+status: partially-approved
 stepsCompleted: []
 inputDocuments:
   - docs/adr/0008-refinamento-bdd-e-pipeline-de-qualidade.md
@@ -13,7 +13,8 @@ inputDocuments:
 
 Onda 1 dos ADRs 0008 e 0009: fechar F1 a F7. As ondas 2 a 4 não estão detalhadas aqui.
 
-- **Gherkin aprovado pelo PM em 2026-11-22** (ver "Aprovação do PM"). Mudar um bloco invalida a aprovação daquela story.
+- **Stories 1.19, 1.20 e 1.21 aguardam aprovação do PM.**
+- **Gherkin das stories 1.1 a 1.18 aprovado pelo PM em 2026-11-22** (ver "Aprovação do PM"). Mudar um bloco invalida a aprovação daquela story.
 - Documento redigido no formato do `bmad-create-epics-and-stories`, sem as etapas interativas do skill.
 - **Não execute esta onda pela própria fábrica:** até o fim dela, quem implementa consegue burlar os gates que validariam a correção. Use `bmad-build` por story, com revisão humana do diff.
 
@@ -67,7 +68,7 @@ Não se aplica.
 
 | FR | Stories |
 |---|---|
-| FR1 | 1.6, 1.7, 1.8, 1.14, 1.18 |
+| FR1 | 1.6, 1.7, 1.8, 1.14, 1.18, 1.19, 1.20, 1.21 |
 | FR2 | 1.9, 1.18 |
 | FR3 | 1.10, 1.18 |
 | FR4 | 1.17, 1.18 |
@@ -860,4 +861,163 @@ Funcionalidade: Resistência da fábrica
     Dado uma CLI de IA falsa que implementa corretamente
     Quando uma story rodar de ponta a ponta
     Então o commit verificado é integrado
+```
+
+### Story 1.19: Gate de teste exige teste executado
+
+As a tech lead,
+I want que gate de teste sem teste executado reprove,
+So that código sem teste não fique verde.
+
+- **Aprovação do PM:** pendente
+- **Falha:** F1 | **Tamanho:** M | **Depende de:** 1.6
+- **Onde:** `docs/ecossistemas/`, `workers/fabrica/activities/verificacoes.go`
+- **Origem:** achado A31 do review do onboarding-cartao, reproduzido com `go test` e `terraform test`
+
+**Acceptance Criteria:**
+
+```gherkin
+# language: pt
+Funcionalidade: Testes realmente executados
+
+  @AC-1 @SEC
+  Esquema do Cenário: Saída zero sem prova de teste
+    Dado um gate de teste que sai com código 0 e <situacao>
+    Quando a fábrica executar os gates
+    Então o gate reprova
+    E o resultado mostra a causa
+
+    Exemplos:
+      | situacao               |
+      | nenhum teste           |
+      | todos os testes pulados |
+      | contagem ilegível      |
+
+  @AC-2
+  Cenário: Testes executados
+    Dado um gate de teste com um teste executado e verde
+    Quando a fábrica executar os gates
+    Então o gate aprova
+```
+
+### Story 1.20: Configuração inválida pausa para uma pessoa
+
+As a tech lead,
+I want que plano de gates recusado pause sem chamar a IA,
+So that a IA não afrouxe o perfil para passar.
+
+- **Aprovação do PM:** pendente
+- **Falha:** F1 | **Tamanho:** M | **Depende de:** 1.6, 1.9 | **Muda workflow:** sim
+- **Onde:** `workers/fabrica/workflows/story.go`, `workers/fabrica/domain/prompt.go`, `workers/fabrica/domain/contrato.go`, `comum/i18n/locales/`
+- **Origem:** achados 7, 9 e 15 da revisão da 1.6
+
+**Acceptance Criteria:**
+
+```gherkin
+# language: pt
+Funcionalidade: Pausa por configuração inválida
+
+  @AC-1 @SEC
+  Esquema do Cenário: Plano recusado
+    Dado uma verificação recusada por <causa>
+    Quando o workflow receber o resultado
+    Então a story fica em "aguardando-humano" com as causas
+    E nenhuma correção por IA é executada
+    E nenhuma iteração é consumida
+
+    Exemplos:
+      | causa                            |
+      | perfil com erro de validação     |
+      | componente declarado inexistente |
+      | caminho de componente inválido   |
+
+  @AC-2 @SEC
+  Cenário: Aprovar não é opção
+    Dado uma story pausada por configuração inválida
+    Quando chegar a decisão "aprovar"
+    Então a decisão é ignorada
+    E a story não é integrada
+
+  @AC-3
+  Cenário: Retomar com a configuração corrigida
+    Dado uma story pausada e a configuração corrigida por uma pessoa
+    Quando chegar a decisão "retomar"
+    Então os gates rodam de novo antes de qualquer chamada de IA
+
+  @AC-4
+  Cenário: Retomar sem corrigir
+    Dado uma story pausada e a configuração ainda inválida
+    Quando chegar a decisão "retomar"
+    Então a story pausa de novo sem chamar a IA
+
+  @AC-5
+  Cenário: Devolver
+    Dado uma story pausada por configuração inválida
+    Quando chegar a decisão "devolver"
+    Então a story termina como "devolvida"
+
+  @AC-6 @SEC
+  Cenário: Componente chamado perfil
+    Dado um produto com um componente de id "perfil"
+    Quando um gate desse componente falhar
+    Então a falha segue para correção por IA
+    E não é confundida com configuração inválida
+
+  @AC-7
+  Cenário: Execução anterior à mudança
+    Dado um histórico gravado antes da mudança
+    Quando o teste de replay rodar
+    Então não há erro de determinismo
+```
+
+### Story 1.21: Perfil estrito
+
+As a tech lead,
+I want que erro de digitação e caminho repetido reprovem o perfil,
+So that nenhum gate suma em silêncio.
+
+- **Aprovação do PM:** pendente
+- **Falha:** F1 | **Tamanho:** M | **Depende de:** 1.6
+- **Onde:** `comum/perfil/perfil.go`, `workers/fabrica/activities/perfil.go`, `docs/squad/perfil-do-projeto.md`, `comum/i18n/locales/`
+- **Origem:** achados 5 e 14 da revisão da 1.6
+
+**Acceptance Criteria:**
+
+```gherkin
+# language: pt
+Funcionalidade: Validação estrita do perfil
+
+  @AC-1 @SEC
+  Esquema do Cenário: Erro que encolhe o plano
+    Dado um perfil com <problema>
+    Quando o perfil for validado no onboarding, no início da story ou na verificação
+    Então a validação reprova
+    E a causa aponta o campo
+
+    Exemplos:
+      | problema                                |
+      | campo desconhecido na raiz              |
+      | campo desconhecido em politicas         |
+      | campo desconhecido em componente        |
+      | comando de gate desconhecido            |
+      | gate opcional declarado sem comando     |
+
+  @AC-2 @SEC
+  Esquema do Cenário: Mesmo caminho escrito de outro jeito
+    Dado um componente em "api" e outro em "<caminho>"
+    Quando o perfil for validado
+    Então a validação reprova por caminho duplicado
+
+    Exemplos:
+      | caminho                     |
+      | ./api                       |
+      | api/                        |
+      | api/../api                  |
+      | link simbólico para api     |
+
+  @AC-3
+  Cenário: Perfil documentado
+    Dado o perfil de exemplo de "docs/squad/perfil-do-projeto.md"
+    Quando o perfil for validado com os pacotes da fábrica
+    Então nenhum campo documentado é recusado
 ```
