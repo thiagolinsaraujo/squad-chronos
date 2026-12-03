@@ -1,6 +1,6 @@
 # Worker da fábrica
 
-O `chronos-worker` executa os workflows da fábrica e as activities que rodam as CLIs de IA, o Git e os gates do produto. Contratos e decisões de desenho: [ADR 0006](../../docs/adr/0006-arquitetura-da-fabrica.md).
+O `chronos-worker` executa os workflows da fábrica e as activities que rodam as CLIs de IA, o Git e os gates do produto. Contratos: [ADR 0006](../../docs/adr/0006-arquitetura-da-fabrica.md). Desenho: [`docs/fabrica/arquitetura.md`](../../docs/fabrica/arquitetura.md).
 
 ## Rodar
 

@@ -18,7 +18,7 @@ A squad tem **papéis fixos** (as personas BMAD) e um **fluxo fixo** (orquestrad
 | Mary | Analista | Não | — | Product brief, pesquisa |
 | John | Product Manager | Não | Restrições de plataforma (web, mobile, API) | PRD, épicos, stories |
 | Sally | UX Designer | Só a plataforma | Plataforma do componente (web, iOS, Android, multiplataforma) | DESIGN.md e EXPERIENCE.md |
-| Winston | Arquiteto | **Sim** | Catálogo de arquiteturas, pacotes candidatos | Arquitetura, ADRs e `.chronos/projeto.yaml` |
+| Winston | Arquiteto | **Sim** | Catálogo de arquiteturas, pacotes candidatos | Arquitetura e `.chronos/projeto.yaml` (ADR só nos casos abaixo) |
 | Amelia | Desenvolvedora | **Sim** | Pacote do componente: convenções, estrutura, comandos | Código e testes |
 | Revisor | Code review (outra IA) | **Sim** | Checklist de revisão do pacote e regras da arquitetura | Achados da revisão |
 | Murat | Arquiteto de testes | **Sim** | Pirâmide de testes e ferramentas do pacote | Plano de testes, automação, CI |
@@ -32,10 +32,12 @@ O revisor é o skill `bmad-code-review` executado por uma CLI diferente da que i
 | 0. Onboarding | `bmad-project-context` + detecção (`OnboardingProjetoWorkflow`, activity `DetectarEcossistema`) | `.chronos/projeto.yaml`, `.chronos/ecossistemas/` | Tech lead confirma o perfil |
 | 1. Análise | `bmad-product-brief` | Brief | Product owner |
 | 2. Planejamento | `bmad-prd`, `bmad-ux` | PRD, UX | Product owner, design |
-| 3. Solução | `bmad-architecture`, `bmad-create-epics-and-stories`, `bmad-sprint-planning` | Arquitetura, ADRs, stories por componente | Arquiteto |
+| 3. Solução | `bmad-architecture`, `bmad-create-epics-and-stories`, `bmad-sprint-planning` | Arquitetura, stories por componente | Arquiteto |
 | 4. Implementação | `bmad-build-auto` → gates → `bmad-code-review` | Código integrado | Tech lead (escalonamentos) |
 
 Em greenfield, a fase 0 produz um perfil provisório e quem fecha ecossistema, framework e arquitetura é a fase 3. Em projeto existente, a fase 0 detecta o que já existe e a arquitetura **respeita** esse estado; mudar a stack exige ADR no produto.
+
+**ADR no produto** só para mudar a stack, migrar a arquitetura ou mudar um contrato público (ADR 0010). As demais decisões ficam no documento de arquitetura do produto.
 
 ## Gates de qualidade
 
@@ -80,5 +82,7 @@ Pacotes com `requisitos_worker` especiais (ex.: iOS precisa de macOS e Xcode) s�
 - Pacotes: [`docs/ecossistemas/`](../ecossistemas/README.md)
 - Arquiteturas: [`docs/arquitetura/padroes.md`](../arquitetura/padroes.md)
 - Perfil do projeto: [`perfil-do-projeto.md`](perfil-do-projeto.md)
-- Orquestração: ADR 0001, ADR 0003; SDK da fábrica: ADR 0002; workflows, activities e contratos: ADR 0006
+- Orquestração: ADR 0001, ADR 0003; SDK da fábrica: ADR 0002; workflows, activities e contratos: ADR 0006 e [`docs/fabrica/arquitetura.md`](../fabrica/arquitetura.md)
+- Pipeline da story: [`pipeline-da-story.md`](pipeline-da-story.md) e [`seguranca.md`](seguranca.md) (ADRs 0008 e 0009)
+- Quando escrever ADR: ADR 0010; decisões menores: [`docs/decisoes.md`](../decisoes.md)
 - Worker e comandos: [`workers/fabrica/README.md`](../../workers/fabrica/README.md)

@@ -15,6 +15,8 @@ A orquestração automatizada desse fluxo é feita pelo Temporal, não pelo bmad
 
 Artefatos vão para `_bmad-output/` (planejamento, implementação e testes). Documentação permanente vai para `docs/`.
 
+ADR só para decisão difícil de reverter: contrato, stack, orquestrador, política de segurança ou de qualidade, estilo de arquitetura (ADR 0010). Cabe em uma página; desenho vai para `docs/fabrica/` ou `docs/squad/`, e decisão reversível vai para uma linha em `docs/decisoes.md`. Nos produtos, ADR só para mudar a stack, migrar a arquitetura ou mudar contrato público.
+
 ## Regras Temporal
 
 - Antes de escrever ou revisar código de workflow/activity, leia `docs/temporal/guia-temporal.md`.

@@ -45,7 +45,7 @@ Os ids desta página são usados em `.chronos/projeto.yaml` (`componentes[].arqu
 
 ## Como a squad usa este catálogo
 
-- **Arquiteto:** registra no perfil a organização de cada componente e, nas ADRs do produto, os padrões adotados.
+- **Arquiteto:** registra no perfil a organização de cada componente e, no documento de arquitetura do produto, os padrões adotados. ADR no produto só para migrar de estilo, mudar a stack ou mudar contrato público.
 - **Dev:** segue a estrutura de pastas da arquitetura escolhida conforme a seção correspondente do pacote de ecossistema.
 - **Revisor:** verifica a regra de dependência da tabela acima. Quando o pacote define o gate `arquitetura` (ArchUnit, dependency-cruiser, import-linter, Deptrac…), a regra também é checada automaticamente.
 - **Arquiteto de testes:** testes de arquitetura entram no plano sempre que o componente for `hexagonal`, `clean` ou `modular-monolito`.
