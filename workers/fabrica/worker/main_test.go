@@ -39,12 +39,15 @@ func TestServirMetricasExpoeOEndpoint(t *testing.T) {
 		t.Fatal("endpoint não abriu")
 	}
 	defer srv.Shutdown(context.Background())
-	resp, err := http.Get("http://" + endereco + "/metrics")
-	if err != nil {
-		t.Fatal(err)
+	var b []byte
+	for i := 0; i < 2; i++ { // a primeira coleta mostra a série nova zerada (ver metricas.Registro)
+		resp, err := http.Get("http://" + endereco + "/metrics")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ = io.ReadAll(resp.Body)
+		resp.Body.Close()
 	}
-	b, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
 	if !strings.Contains(string(b), "temporal_request 1") {
 		t.Errorf("/metrics: %s", b)
 	}

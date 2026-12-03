@@ -63,6 +63,9 @@ func TestMetricasStoryFeliz(t *testing.T) {
 	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillBuildAuto)).Return(feito, nil).Once()
 	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(verde, nil).Once()
 	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillCodeReview)).Return(aprovada, nil).Once()
+	defer func() { // divisor da média de iterações: a mesma story que somou iterações
+		require.Equal(t, 1.0, serie(t, reg, domain.MetricaStoryEncerradas, domain.RotuloResultado, domain.EtapaConcluida))
+	}()
 
 	env.ExecuteWorkflow(domain.WorkflowStory, entradaStory())
 	require.NoError(t, env.GetWorkflowError())
@@ -228,17 +231,25 @@ func TestMetricasFalhaDaCLI(t *testing.T) {
 }
 
 // Resultado reaproveitado (a CLI não rodou nesta tentativa) não conta execução nem duração.
-func TestMetricasResultadoReaproveitadoNaoConta(t *testing.T) {
+// Resultado reaproveitado conta: a tentativa que rodou a CLI caiu antes de devolver e nunca chegou ao
+// workflow. Com o consumo guardado, entra com tokens e duração; sem ele, só a execução.
+func TestMetricasResultadoReaproveitadoConta(t *testing.T) {
 	env, reg := ambienteComMetricas(t)
 	impl, rev := feito, aprovada
 	impl.Reaproveitado, rev.Reaproveitado = true, true
+	impl.CLI, rev.CLI = "claude", "codex"
+	impl.DuracaoSegundos = 600
+	impl.Consumo = []domain.ConsumoIA{{Modelo: "claude-opus-5-5", TokensEntrada: 99}}
 	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillBuildAuto)).Return(impl, nil).Once()
 	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(verde, nil).Once()
 	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillCodeReview)).Return(rev, nil).Once()
 	env.ExecuteWorkflow(domain.WorkflowStory, entradaStory())
 	require.NoError(t, env.GetWorkflowError())
-	require.NotContains(t, reg.Texto(), domain.MetricaIAExecucoes)
-	require.NotContains(t, reg.Texto(), domain.MetricaIADuracao)
+	require.Equal(t, 1.0, serie(t, reg, domain.MetricaIAExecucoes, domain.RotuloCLI, "claude"))
+	require.Equal(t, 1.0, serie(t, reg, domain.MetricaIAExecucoes, domain.RotuloCLI, "codex"))
+	require.Equal(t, 99.0, serie(t, reg, domain.MetricaIATokens, domain.RotuloCLI, "claude"))
+	require.Equal(t, 600.0, serie(t, reg, domain.MetricaIADuracao+"_sum", domain.RotuloCLI, "claude"))
+	require.Equal(t, -1.0, serie(t, reg, domain.MetricaIADuracao+"_sum", domain.RotuloCLI, "codex"), "sem duração conhecida, sem amostra")
 }
 
 // O planejamento também emite chronos_ia_*, com a etapa do passo.

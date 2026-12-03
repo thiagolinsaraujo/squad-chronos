@@ -47,6 +47,10 @@ type serie struct {
 	buckets  []uint64 // não cumulativos; acumulados na escrita
 	soma     float64
 	contagem uint64
+	// exposta marca a série já mostrada numa coleta HTTP. Antes disso, contador e histograma saem
+	// zerados: o increase() do Prometheus só conta a partir da segunda amostra, e sem o zero o
+	// primeiro evento de cada combinação de rótulos se perderia (quase todas as chronos_* são raras).
+	exposta bool
 }
 
 // Novo cria um registro vazio.
@@ -167,12 +171,15 @@ func (r *Registro) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	bw := bufio.NewWriter(w)
-	bw.WriteString(r.Texto())
+	bw.WriteString(r.exposicao(true))
 	bw.Flush()
 }
 
-// Texto devolve a exposição completa, em ordem estável.
-func (r *Registro) Texto() string {
+// Texto devolve a exposição completa com os valores atuais, em ordem estável (sem o zero da primeira coleta).
+func (r *Registro) Texto() string { return r.exposicao(false) }
+
+// exposicao monta o texto. Em coleta (coleta=true), série nova de contador ou histograma sai zerada uma vez.
+func (r *Registro) exposicao(coleta bool) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	nomes := make([]string, 0, len(r.familias))
@@ -191,18 +198,34 @@ func (r *Registro) Texto() string {
 		b.WriteString("# TYPE " + n + " " + f.tipo + "\n")
 		for _, k := range chaves {
 			s := f.series[k]
+			zerar := coleta && !s.exposta && f.tipo != tipoGauge
+			if coleta {
+				s.exposta = true
+			}
 			if f.tipo != tipoHistogram {
-				linha(&b, n, s.rotulos, "", s.valor)
+				v := s.valor
+				if zerar {
+					v = 0
+				}
+				linha(&b, n, s.rotulos, "", v)
 				continue
 			}
 			var acc uint64
 			for i, lim := range Buckets {
 				acc += s.buckets[i]
-				linha(&b, n+"_bucket", s.rotulos, `le="`+numero(lim)+`"`, float64(acc))
+				v := float64(acc)
+				if zerar {
+					v = 0
+				}
+				linha(&b, n+"_bucket", s.rotulos, `le="`+numero(lim)+`"`, v)
 			}
-			linha(&b, n+"_bucket", s.rotulos, `le="+Inf"`, float64(s.contagem))
-			linha(&b, n+"_sum", s.rotulos, "", s.soma)
-			linha(&b, n+"_count", s.rotulos, "", float64(s.contagem))
+			soma, contagem := s.soma, float64(s.contagem)
+			if zerar {
+				soma, contagem = 0, 0
+			}
+			linha(&b, n+"_bucket", s.rotulos, `le="+Inf"`, contagem)
+			linha(&b, n+"_sum", s.rotulos, "", soma)
+			linha(&b, n+"_count", s.rotulos, "", contagem)
 		}
 	}
 	return b.String()

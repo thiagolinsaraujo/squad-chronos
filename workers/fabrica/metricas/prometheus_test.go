@@ -169,7 +169,7 @@ func TestHTTP(t *testing.T) {
 	if ct := resp.Header.Get("Content-Type"); ct != "text/plain; version=0.0.4; charset=utf-8" {
 		t.Errorf("Content-Type: %q", ct)
 	}
-	if string(b) != "# TYPE temporal_worker_start counter\ntemporal_worker_start 1\n" {
+	if string(b) != "# TYPE temporal_worker_start counter\ntemporal_worker_start 0\n" { // primeira coleta: série nova zerada
 		t.Errorf("corpo:\n%s", b)
 	}
 }
@@ -203,5 +203,35 @@ func TestRotulosDaFabricaSoDaListaPermitida(t *testing.T) {
 	}
 	if !strings.Contains(got, `temporal_outra{namespace="ns",projeto="loja",task_queue="chronos-orquestracao",workflow_type="StoryWorkflow"} 1`) {
 		t.Fatalf("métrica do SDK filtrada:\n%s", got)
+	}
+}
+
+// A primeira coleta HTTP mostra contador e histograma novos zerados; a seguinte, o valor real.
+// Sem isso, o increase() do Prometheus perde o primeiro evento de cada série.
+func TestPrimeiraColetaZeraSerieNova(t *testing.T) {
+	r := Novo()
+	h := r.Handler()
+	h.Counter("c").Inc(3)
+	h.Timer("t").Record(time.Second)
+	h.Gauge("g").Update(7)
+	coletar := func() string {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		return rec.Body.String()
+	}
+	primeira := coletar()
+	for _, l := range []string{"c 0\n", "t_count 0\n", "g 7\n"} {
+		if !strings.Contains(primeira, l) {
+			t.Errorf("primeira coleta sem %q:\n%s", l, primeira)
+		}
+	}
+	segunda := coletar()
+	for _, l := range []string{"c 3\n", "t_count 1\n"} {
+		if !strings.Contains(segunda, l) {
+			t.Errorf("segunda coleta sem %q:\n%s", l, segunda)
+		}
+	}
+	if !strings.Contains(r.Texto(), "c 3\n") {
+		t.Errorf("Texto mostra o valor atual: %s", r.Texto())
 	}
 }

@@ -16,6 +16,9 @@ import (
 //
 // workflow.GetMetricsHandler não emite durante o replay e não gera comando no histórico: mudar o que
 // se mede não exige GetVersion. Métrica nunca sai de activity, porque retentativas contariam em dobro.
+// A entrega é "pelo menos uma vez": uma workflow task que falha depois de emitir (worker caiu, timeout
+// da task) é reexecutada fora do replay e emite de novo. Em incidente de worker, um contador pode subir
+// a mais; o painel deve ser lido com isso em mente.
 
 // metricas devolve o handler do workflow com o rótulo `workflow` (tipo do workflow).
 func (x *execucao) metricas() client.MetricsHandler {
@@ -63,8 +66,10 @@ func (x *execucao) medirEncerramento(etapa string) {
 
 // medirIteracoes soma as iterações de uma story encerrada, pelo resultado (etapa final).
 func (x *execucao) medirIteracoes(resultado string, iteracoes int) {
-	workflow.GetMetricsHandler(x.ctx).WithTags(map[string]string{domain.RotuloResultado: resultado}).
-		Counter(domain.MetricaStoryIteracoes).Inc(int64(iteracoes))
+	m := workflow.GetMetricsHandler(x.ctx).WithTags(map[string]string{domain.RotuloResultado: resultado})
+	m.Counter(domain.MetricaStoryIteracoes).Inc(int64(iteracoes))
+	// Divisor da média: as mesmas stories que somaram iterações (cancelada não entra em nenhum dos dois).
+	m.Counter(domain.MetricaStoryEncerradas).Inc(1)
 }
 
 // medirVerificacao conta cada resultado de gate e, na primeira verificação da story, a primeira passada.
@@ -72,7 +77,8 @@ func (x *execucao) medirVerificacao(v domain.SaidaVerificacoes, primeira bool) {
 	m := workflow.GetMetricsHandler(x.ctx)
 	for _, g := range v.Gates {
 		m.WithTags(map[string]string{
-			domain.RotuloComponente: g.Componente, domain.RotuloGate: g.Gate, domain.RotuloStatus: g.Status,
+			domain.RotuloComponente: domain.ValorDeRotulo(g.Componente), domain.RotuloGate: domain.ValorDeRotulo(g.Gate),
+			domain.RotuloStatus: domain.ValorDeRotulo(g.Status),
 		}).Counter(domain.MetricaGates).Inc(1)
 	}
 	if !primeira {
@@ -107,12 +113,12 @@ func (x *execucao) medirIA(fila string, r domain.ResultadoSkill, err error) {
 		m.WithTags(map[string]string{domain.RotuloStatus: domain.StatusExecucaoErro}).Counter(domain.MetricaIAExecucoes).Inc(1)
 		return
 	}
-	if r.Reaproveitado {
-		// Resultado de uma tentativa anterior: a CLI não rodou agora (sem duração nem consumo).
-		return
-	}
+	// O resultado reaproveitado também conta: a tentativa que rodou a CLI nunca chegou ao workflow,
+	// e o workflow só vê um resultado por chamada, então não há contagem dupla.
 	m.WithTags(map[string]string{domain.RotuloStatus: domain.StatusDeExecucao(r.Status)}).Counter(domain.MetricaIAExecucoes).Inc(1)
-	m.Timer(domain.MetricaIADuracao).Record(time.Duration(r.DuracaoSegundos) * time.Second)
+	if r.DuracaoSegundos > 0 { // reaproveitado sem consumo guardado não sabe a duração
+		m.Timer(domain.MetricaIADuracao).Record(time.Duration(r.DuracaoSegundos) * time.Second)
+	}
 	for _, c := range r.Consumo {
 		mm := m.WithTags(map[string]string{domain.RotuloModelo: domain.ModeloDeRotulo(c.Modelo)})
 		for _, t := range []struct {

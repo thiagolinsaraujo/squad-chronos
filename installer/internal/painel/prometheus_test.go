@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -399,6 +400,34 @@ func TestTextosMotivos(t *testing.T) {
 	for k := range m {
 		if !strings.HasPrefix(k, prefixoMotivo) {
 			t.Errorf("chave fora dos motivos: %s", k)
+		}
+	}
+}
+
+// Contrato entre o worker e o painel: todo nome chronos_* que o painel consulta existe entre as
+// constantes do worker (workers/fabrica/domain/metricas.go). São módulos separados e os nomes são
+// repetidos à mão; sem isso, renomear uma métrica deixaria abas vazias com os testes verdes.
+func TestNomesDaFabricaExistemNoWorker(t *testing.T) {
+	b, err := os.ReadFile("../../../workers/fabrica/domain/metricas.go")
+	if err != nil {
+		t.Skip("worker fora deste checkout: ", err)
+	}
+	doWorker := map[string]bool{}
+	for _, m := range regexp.MustCompile(`"(chronos_[a-z_]+)"`).FindAllSubmatch(b, -1) {
+		doWorker[string(m[1])] = true
+	}
+	sufixo := regexp.MustCompile(`_(bucket|sum|count)$`)
+	for _, d := range definicoes {
+		exprs := []string{d.valor}
+		for _, c := range d.consultas {
+			exprs = append(exprs, c.expr)
+		}
+		for _, e := range exprs {
+			for _, nome := range regexp.MustCompile(`chronos_[a-z_]+`).FindAllString(e, -1) {
+				if base := sufixo.ReplaceAllString(nome, ""); !doWorker[base] && !doWorker[nome] {
+					t.Errorf("%s consulta %s, que o worker não emite", d.id, nome)
+				}
+			}
 		}
 	}
 }

@@ -26,6 +26,8 @@
   const rtf = new Intl.RelativeTimeFormat(cfg.idioma, { numeric: 'auto' });
   function fmt(v, u) {
     if (v == null || !Number.isFinite(v)) return '—';
+    if (u === 's' && Math.abs(v) >= 86400) return nf1.format(v / 86400) + ' d';
+    if (u === 's' && Math.abs(v) >= 3600) return nf1.format(v / 3600) + ' h';
     if (u === 's') return v < 1 ? nf1.format(v * 1000 < 10 ? v * 1000 : Math.round(v * 1000)) + ' ms' : nf2.format(v) + ' s';
     if (u === 'rps') return (Math.abs(v) >= 1000 ? nfc.format(v) : (Math.abs(v) < 10 ? nf2 : nf1).format(v)) + '/s';
     if (u === 'usd') return Math.abs(v) >= 10000 ? usdc.format(v) : usd[v !== 0 && Math.abs(v) < 0.01 ? 1 : 0].format(v);
@@ -33,7 +35,7 @@
     if (u === 'B') { const k = ['B', 'KB', 'MB', 'GB']; let i = 0, x = v; while (Math.abs(x) >= 1024 && i < k.length - 1) { x /= 1024; i++; } return nf1.format(x) + ' ' + k[i]; }
     return Math.abs(v) >= 10000 ? nfc.format(v) : nf1.format(v);
   }
-  const partes = (v, u) => { const s = fmt(v, u); const m = s.match(/^(.*?)\s?(ms|s|\/s|B|KB|MB|GB|%)$/); return m ? [m[1], m[2]] : [s, '']; };
+  const partes = (v, u) => { const s = fmt(v, u); const m = s.match(/^(.*?)\s?(ms|s|h|d|\/s|B|KB|MB|GB|%)$/); return m ? [m[1], m[2]] : [s, '']; };
   function desde(d) {
     const s = (new Date(d) - Date.now()) / 1000, abs = Math.abs(s);
     if (abs < 60) return rtf.format(Math.round(s), 'second');
@@ -68,7 +70,7 @@
     return n ? `var(--c${n})` : 'var(--c-outras)';
   }
   // Códigos fabrica.motivo.* nos rótulos (ex.: o motivo de uma pendência) aparecem traduzidos.
-  const traduzirRotulo = v => cfg.motivos?.[v] ?? v;
+  const traduzirRotulo = v => (cfg.motivos && Object.hasOwn(cfg.motivos, v)) ? cfg.motivos[v] : v;
   const nomeSerie = s => s.outras ? t('outras') : s.nome ? s.nome.split(' · ').map(traduzirRotulo).join(' · ') : t(s.chave);
 
   // ───────── Tooltip único ─────────

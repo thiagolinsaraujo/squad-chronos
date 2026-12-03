@@ -278,8 +278,8 @@ var definicoes = []definicao{
 		consultas: []consulta{{chave: "s_verde", expr: `sum(increase(chronos_story_primeira_passada{ns,resultado="verde"}[{taxa}])) / sum(increase(chronos_story_primeira_passada{ns}[{taxa}]))`}},
 		exemplo:   exemplo{valor: 0.68, base: 0.65}},
 	{id: "q_gates_falhos", grupo: GrupoQualidade, tipo: "stat", forma: "colunas", unidade: "n",
-		valor:     `sum(increase(chronos_gates{ns,status!="ok"}[{janela}])) or vector(0)`,
-		consultas: []consulta{{chave: "s_gates_falhos", expr: `sum(increase(chronos_gates{ns,status!="ok"}[{passo}])) or vector(0)`}},
+		valor:     `sum(increase(chronos_gates{ns,status="falhou"}[{janela}])) or vector(0)`,
+		consultas: []consulta{{chave: "s_gates_falhos", expr: `sum(increase(chronos_gates{ns,status="falhou"}[{passo}])) or vector(0)`}},
 		exemplo:   exemplo{valor: 9, base: 0.5}},
 	{id: "q_achados", grupo: GrupoQualidade, tipo: "stat", forma: "colunas", unidade: "n",
 		valor:     `sum(increase(chronos_revisao_achados{ns}[{janela}])) or vector(0)`,
@@ -287,8 +287,8 @@ var definicoes = []definicao{
 		exemplo:   exemplo{valor: 23, base: 1}},
 	// A soma das iterações só conta stories concluídas ou devolvidas; o divisor usa as mesmas etapas finais.
 	{id: "q_iteracoes", grupo: GrupoQualidade, tipo: "stat", forma: "linha", unidade: "n",
-		valor:     `sum(increase(chronos_story_iteracoes{ns}[{janela}])) / sum(increase(chronos_encerramentos{ns,workflow="StoryWorkflow",etapa=~"concluida|devolvida"}[{janela}]))`,
-		consultas: []consulta{{chave: "s_iteracoes", expr: `sum(increase(chronos_story_iteracoes{ns}[{taxa}])) / sum(increase(chronos_encerramentos{ns,workflow="StoryWorkflow",etapa=~"concluida|devolvida"}[{taxa}]))`}},
+		valor:     `sum(increase(chronos_story_iteracoes{ns}[{janela}])) / sum(increase(chronos_story_encerradas{ns}[{janela}]))`,
+		consultas: []consulta{{chave: "s_iteracoes", expr: `sum(increase(chronos_story_iteracoes{ns}[{taxa}])) / sum(increase(chronos_story_encerradas{ns}[{taxa}]))`}},
 		exemplo:   exemplo{valor: 1.8, base: 1.7}},
 	{id: "q_gates", grupo: GrupoQualidade, tipo: "serie", forma: "colunas", unidade: "n", consultas: []consulta{
 		{expr: `sum by (gate, status) (increase(chronos_gates{ns}[{passo}]))`, rotulos: []string{"gate", "status"}},

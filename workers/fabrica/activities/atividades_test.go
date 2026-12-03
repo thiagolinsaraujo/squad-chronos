@@ -230,7 +230,22 @@ printf '{"status":"done","summary":"feito","spec_file":"specs/s.md","followup_re
 			t.Error("com resultado já gravado, a CLI não deveria rodar de novo")
 		}
 		if !r.Reaproveitado || len(r.Consumo) != 0 {
-			t.Errorf("resultado reaproveitado vem marcado e sem consumo (o workflow usa isso para não contar): %+v", r)
+			t.Errorf("reaproveitado sem consumo guardado vem marcado e sem consumo: %+v", r)
+		}
+	})
+
+	t.Run("reaproveitado com consumo guardado", func(t *testing.T) {
+		cliFalsa(t, `echo rodou > rodou2.txt`)
+		in := domain.EntradaSkill{Worktree: wt.Caminho, Skill: "bmad-prd", Prompt: "p4"}
+		arq := arquivoResultado(ctx, in)
+		escrever(t, wt.Caminho, strings.TrimPrefix(arq, wt.Caminho+string(filepath.Separator)), `{"status":"done"}`)
+		guardarConsumo(arq, []domain.ConsumoIA{{Modelo: "claude-opus-5-5", TokensSaida: 5}}, 2, 900)
+		r, err := a.ExecutarSkill(ctx, in)
+		if err != nil || !r.Reaproveitado || r.DuracaoSegundos != 900 || r.Turnos != 2 || len(r.Consumo) != 1 || r.Consumo[0].TokensSaida != 5 {
+			t.Fatalf("r = %+v, err = %v", r, err)
+		}
+		if existe(arq + sufixoConsumo) {
+			t.Error("o consumo guardado deve ser apagado depois de lido")
 		}
 	})
 
