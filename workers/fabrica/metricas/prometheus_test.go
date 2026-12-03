@@ -93,7 +93,7 @@ func TestHistogramaEmSegundos(t *testing.T) {
 	tm := r.Handler().WithTags(map[string]string{"activity_type": "ExecutarSkill"}).Timer("temporal_activity_execution_latency")
 	tm.Record(5 * time.Millisecond) // no limite: entra em le=0.005
 	tm.Record(90 * time.Minute)     // entre 1 h e 2 h
-	tm.Record(10 * 24 * time.Hour)  // acima de 7 dias: só em +Inf
+	tm.Record(40 * 24 * time.Hour)  // acima de 30 dias: só em +Inf
 	got := r.Texto()
 	rot := `activity_type="ExecutarSkill"`
 	for _, l := range []string{
@@ -101,9 +101,9 @@ func TestHistogramaEmSegundos(t *testing.T) {
 		`temporal_activity_execution_latency_bucket{` + rot + `,le="0.005"} 1`,
 		`temporal_activity_execution_latency_bucket{` + rot + `,le="3600"} 1`,
 		`temporal_activity_execution_latency_bucket{` + rot + `,le="7200"} 2`,
-		`temporal_activity_execution_latency_bucket{` + rot + `,le="604800"} 2`,
+		`temporal_activity_execution_latency_bucket{` + rot + `,le="2.592e+06"} 2`,
 		`temporal_activity_execution_latency_bucket{` + rot + `,le="+Inf"} 3`,
-		`temporal_activity_execution_latency_sum{` + rot + `} 869400.005`,
+		`temporal_activity_execution_latency_sum{` + rot + `} 3.461400005e+06`,
 		`temporal_activity_execution_latency_count{` + rot + `} 3`,
 	} {
 		if !strings.Contains(got, l+"\n") {
@@ -113,8 +113,8 @@ func TestHistogramaEmSegundos(t *testing.T) {
 	if n := strings.Count(got, "_bucket{"); n != len(Buckets)+1 {
 		t.Errorf("esperava %d buckets, veio %d", len(Buckets)+1, n)
 	}
-	if Buckets[0] != 0.005 || Buckets[len(Buckets)-1] != 7*24*3600 {
-		t.Errorf("buckets devem ir de 5 ms a 7 dias: %v", Buckets)
+	if Buckets[0] != 0.005 || Buckets[len(Buckets)-1] != 30*24*3600 {
+		t.Errorf("buckets devem ir de 5 ms a 30 dias: %v", Buckets)
 	}
 }
 
@@ -176,7 +176,7 @@ func TestHTTP(t *testing.T) {
 
 func TestRotulosColidentesSaoDeterministicos(t *testing.T) {
 	for i := 0; i < 50; i++ {
-		if got := formatarRotulos(map[string]string{"tipo-x": "a", "tipo_x": "b"}); got != `tipo_x="a"` {
+		if got := formatarRotulos("m", map[string]string{"tipo-x": "a", "tipo_x": "b"}); got != `tipo_x="a"` {
 			t.Fatalf("vale a menor chave original (tipo-x): %s", got)
 		}
 	}
@@ -187,5 +187,21 @@ func TestTimerIgnoraDuracaoNegativa(t *testing.T) {
 	r.Handler().Timer("t").Record(-time.Second)
 	if strings.Contains(r.Texto(), "t_count 1") {
 		t.Errorf("duração negativa não deve contar: %s", r.Texto())
+	}
+}
+
+func TestRotulosDaFabricaSoDaListaPermitida(t *testing.T) {
+	r := Novo()
+	h := r.Handler().WithTags(map[string]string{"namespace": "ns", "task_queue": "chronos-orquestracao", "workflow_type": "StoryWorkflow"})
+	h.WithTags(map[string]string{"workflow": "StoryWorkflow", "etapa": "concluida", "projeto": "loja", "story": "1"}).
+		Counter("chronos_encerramentos").Inc(1)
+	// Fora do prefixo chronos_, nada é filtrado.
+	h.WithTags(map[string]string{"projeto": "loja"}).Counter("temporal_outra").Inc(1)
+	got := r.Texto()
+	if !strings.Contains(got, `chronos_encerramentos{etapa="concluida",namespace="ns",task_queue="chronos-orquestracao",workflow="StoryWorkflow",workflow_type="StoryWorkflow"} 1`) {
+		t.Fatalf("rótulos da fábrica errados:\n%s", got)
+	}
+	if !strings.Contains(got, `temporal_outra{namespace="ns",projeto="loja",task_queue="chronos-orquestracao",workflow_type="StoryWorkflow"} 1`) {
+		t.Fatalf("métrica do SDK filtrada:\n%s", got)
 	}
 }

@@ -29,7 +29,27 @@ Os ADRs 0003 e 0004 definiram o que a fábrica faz e deixaram nomes como propost
 
 ## Emenda (2026-12-02): métricas do worker
 
-O `chronos-worker` expõe `/metrics` no formato texto do Prometheus, ligado por padrão em `127.0.0.1:8236` (`--metricas`, `CHRONOS_METRICAS`; vazio desliga). Porta ocupada não derruba o worker: ele avisa e segue sem métricas. O Prometheus do compose coleta o endpoint no job `chronos-worker` e a aba Saúde mostra a seção Workers. Timers viram histogramas em segundos, de 5 ms a 7 dias. Os nomes das métricas da fábrica, quando entrarem nesse endpoint, são contrato como os nomes acima: o painel consulta por nome. Nenhum rótulo leva dado sensível (prompt, caminho de repositório, credencial). Detalhe em `docs/fabrica/arquitetura.md`.
+O `chronos-worker` expõe `/metrics` no formato texto do Prometheus, ligado por padrão em `127.0.0.1:8236` (`--metricas`, `CHRONOS_METRICAS`; vazio desliga). Porta ocupada não derruba o worker: ele avisa e segue sem métricas. O Prometheus do compose coleta o endpoint no job `chronos-worker` e a aba Saúde mostra a seção Workers. Timers viram histogramas em segundos, de 5 ms a 30 dias. Os nomes das métricas da fábrica, quando entrarem nesse endpoint, são contrato como os nomes acima: o painel consulta por nome. Nenhum rótulo leva dado sensível (prompt, caminho de repositório, credencial). Detalhe em `docs/fabrica/arquitetura.md`.
+
+## Emenda (2026-12-02): métricas da fábrica
+
+Os workflows emitem métricas `chronos_*` por `workflow.GetMetricsHandler`, que não emite no replay e não gera comando: não há `GetVersion`. Nenhuma activity emite métrica da fábrica. Nomes e rótulos são contrato (constantes em `workers/fabrica/domain/metricas.go`):
+
+| Métrica | Tipo | Rótulos |
+|---|---|---|
+| `chronos_etapa_transicoes` | counter | `workflow`, `etapa` (etapa em que entrou) |
+| `chronos_etapa_duracao` | timer | `workflow`, `etapa` (etapa que terminou) |
+| `chronos_pendencias` | counter | `workflow`, `motivo` |
+| `chronos_espera_humana` | timer | `workflow`, `motivo` (da pausa até a decisão válida) |
+| `chronos_decisoes` | counter | `workflow`, `acao` (só decisões válidas) |
+| `chronos_encerramentos` | counter | `workflow`, `etapa` (etapa final) |
+| `chronos_lead_time` | timer | `workflow`, `etapa` (desde o início do workflow) |
+| `chronos_story_iteracoes` | counter (soma) | `resultado` (etapa final da story) |
+| `chronos_story_primeira_passada` | counter | `resultado`: `verde` ou `vermelho` |
+| `chronos_gates` | counter | `componente`, `gate`, `status` |
+| `chronos_revisao_achados` | counter | `categoria` (`decision-needed`, `patch`, `defer` ou `outra`) |
+
+`workflow` é o tipo do workflow. O registro do worker só aceita, nas métricas `chronos_*`, os rótulos `namespace`, `task_queue`, `workflow_type`, `workflow`, `etapa`, `motivo`, `acao`, `resultado`, `componente`, `gate`, `status` e `categoria`; qualquer outro é descartado. Nenhum rótulo leva projeto, story, repositório, autor, comentário ou texto livre. Detalhe em `docs/fabrica/arquitetura.md`.
 
 ## Consequências
 

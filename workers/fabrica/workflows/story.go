@@ -48,6 +48,7 @@ func StoryWorkflow(ctx workflow.Context, in domain.EntradaStory) (domain.Resulta
 		res.Motivo = err.Error()
 		x.encerrar("", "", "", err)
 		res.Etapa = x.estado.Etapa
+		// Sem medirIteracoes: com erro, res.Iteracoes não é preenchido e somaria zero na etapa final.
 		return res, err
 	}
 	codigo := domain.EventoConcluida
@@ -55,6 +56,7 @@ func StoryWorkflow(ctx workflow.Context, in domain.EntradaStory) (domain.Resulta
 		codigo = domain.EventoDevolvida
 	}
 	x.encerrar(res.Etapa, codigo, res.Motivo, nil)
+	x.medirIteracoes(res.Etapa, res.Iteracoes)
 	return res, nil
 }
 
@@ -94,6 +96,7 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 		arquivoSpec = in.ArquivoSpec
 		novaRevisao bool
 		revisada    bool
+		verificada  bool // a primeira verificação já aconteceu (métrica de primeira passada)
 		adiados     []domain.ItemAdiado
 	)
 	devolver := func(motivo string) error {
@@ -208,6 +211,8 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 				return err
 			}
 			x.componentes(v.Componentes)
+			x.medirVerificacao(v, !verificada)
+			verificada = true
 			switch {
 			case !v.Aprovado:
 				x.evento(domain.EventoGatesVermelhos, gatesVermelhos(v))
@@ -239,6 +244,7 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 				return errRev
 			}
 			if errRev == nil {
+				x.medirAchados(r.Achados) // antes do publicar: uma falha nele não apaga a revisão feita
 				// O revisor não deveria alterar nada; se alterou, o commit mantém o worktree limpo para a próxima etapa.
 				if _, err := t.publicar(fila, "chronos: revisão da story "+in.Story); err != nil {
 					return err

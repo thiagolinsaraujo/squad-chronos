@@ -109,7 +109,20 @@ Sem aprovação automática o `bmad-build-auto` não consegue rodar os próprios
 O `chronos-worker` expõe `/metrics` no formato texto do Prometheus (0.0.4), com um `client.MetricsHandler` próprio em `workers/fabrica/metricas`, sem dependência nova.
 
 - Endereço padrão `127.0.0.1:8236`; `--metricas` ou `CHRONOS_METRICAS` mudam, vazio desliga e o SDK usa o handler nulo. Porta ocupada: o worker avisa no stderr e segue sem métricas.
-- Contadores e gauges do SDK saem com o nome original (`temporal_*`). Timers viram histogramas em segundos (`_bucket`, `_sum`, `_count`), com buckets de 5 ms a 7 dias.
+- Contadores e gauges do SDK saem com o nome original (`temporal_*`). Timers viram histogramas em segundos (`_bucket`, `_sum`, `_count`), com buckets de 5 ms a 30 dias.
 - A saída é determinística: famílias, séries e rótulos em ordem alfabética. Valores de rótulo têm `\`, `"` e quebra de linha escapados.
 - O Prometheus do compose coleta `host.docker.internal:8236` no job `chronos-worker`. A aba Saúde lê desse job a duração p95 e as falhas por activity (`temporal_activity_execution_latency`, `temporal_activity_execution_failed`), as vagas livres por fila e tipo de worker (`temporal_worker_task_slots_available`) e os pollers (`temporal_num_pollers`).
 - As métricas da fábrica vão para o mesmo registro. Os nomes viram contrato (ADR 0006) e nenhum rótulo leva prompt, caminho de repositório ou credencial.
+
+### Métricas da fábrica
+
+Os workflows emitem métricas `chronos_*` no mesmo registro, sempre por `workflow.GetMetricsHandler` (não emite no replay, não gera comando) e a partir dos helpers de `workers/fabrica/workflows/metricas.go`. Nomes, rótulos e valores estão em `workers/fabrica/domain/metricas.go` e são contrato (emenda de 2026-12-02 ao ADR 0006).
+
+- Transição de etapa (`execucao.etapa`): `chronos_etapa_transicoes{workflow, etapa}` conta a etapa em que entrou; `chronos_etapa_duracao{workflow, etapa}` mede, por `workflow.Now`, o tempo na etapa que terminou. A etapa final não tem duração.
+- Pausa humana (`execucao.aguardar`): `chronos_pendencias{workflow, motivo}` ao pausar; na decisão válida, `chronos_espera_humana{workflow, motivo}` e `chronos_decisoes{workflow, acao}`. Decisão ignorada não conta.
+- Encerramento (`execucao.encerrar`): `chronos_encerramentos{workflow, etapa}` e `chronos_lead_time{workflow, etapa}`, desde `WorkflowStartTime`.
+- Story: `chronos_story_iteracoes{resultado}` soma as iterações pela etapa final, só de stories que terminam sem erro (concluída ou devolvida por decisão); a média por story é essa soma dividida por `chronos_encerramentos{workflow="StoryWorkflow"}` da mesma etapa; `chronos_story_primeira_passada{resultado}` (`verde` ou `vermelho`) na primeira verificação; `chronos_gates{componente, gate, status}` para cada resultado de gate de cada verificação; `chronos_revisao_achados{categoria}` para cada achado, com categoria fora do contrato agrupada em `outra`.
+- Nas métricas `chronos_*` o registro aceita só os rótulos `namespace`, `task_queue`, `workflow_type`, `workflow`, `etapa`, `motivo`, `acao`, `resultado`, `componente`, `gate`, `status` e `categoria`. O resto é descartado quando a série é criada, então séries que diferem só num rótulo descartado são somadas numa só.
+- `chronos_espera_humana` conta toda pausa encerrada, com ou sem decisão (cancelamento incluso). `chronos_etapa_duracao{etapa="aguardando-humano"}` mede quase o mesmo intervalo; o painel usa `chronos_espera_humana`, que traz o motivo.
+- Limite conhecido: o `SprintWorkflow` faz continue-as-new, que reinicia `WorkflowStartTime` e a etapa. Para ele, `chronos_lead_time` cobre só a última execução da cadeia, e cada execução nova conta uma transição de entrada.
+- O tempo de etapa (`etapaDesde`) fica fora do `Estado`, então a query `estado` não muda.

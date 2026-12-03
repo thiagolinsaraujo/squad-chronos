@@ -59,3 +59,7 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-metricas-2-worker-sdk.md`
   summary: A regra "nenhum rótulo com dado sensível" só existe em texto; falta uma lista de rótulos permitidos ou um teste.
   evidence: Entra com as métricas da fábrica (3/6), que são as que definem rótulos próprios.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-metricas-3-fabrica.md`
+  summary: O lead time e as transições do SprintWorkflow reiniciam a cada continue-as-new.
+  evidence: WorkflowStartTime e o estado reiniciam na nova execução. Corrigir exige levar o início da sprint na entrada do continue-as-new (muda o payload, que é contrato). Por enquanto está documentado como limite em docs/fabrica/arquitetura.md.

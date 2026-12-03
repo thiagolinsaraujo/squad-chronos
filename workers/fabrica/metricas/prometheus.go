@@ -1,8 +1,8 @@
-// Pacote metricas expõe as métricas do SDK do Temporal (e, adiante, as da fábrica) no formato texto
+// Pacote metricas expõe as métricas do SDK do Temporal e as da fábrica (chronos_*) no formato texto
 // do Prometheus (0.0.4), sem dependência nova: o Registro implementa client.MetricsHandler e http.Handler.
 //
 // Contadores e gauges viram as famílias counter e gauge. Timers viram histogramas em segundos, com
-// buckets de 5 ms a 7 dias, porque activities de IA duram horas e workflows esperam dias por uma pessoa.
+// buckets de 5 ms a 30 dias, porque activities de IA duram horas e workflows esperam dias por uma pessoa.
 // A saída é determinística: famílias, séries e rótulos ordenados.
 package metricas
 
@@ -18,10 +18,10 @@ import (
 	"go.temporal.io/sdk/client"
 )
 
-// Buckets são os limites superiores (em segundos) dos histogramas, de 5 ms a 7 dias.
+// Buckets são os limites superiores (em segundos) dos histogramas, de 5 ms a 30 dias.
 var Buckets = []float64{
 	0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30,
-	60, 120, 300, 600, 1800, 3600, 7200, 14400, 28800, 86400, 172800, 604800,
+	60, 120, 300, 600, 1800, 3600, 7200, 14400, 28800, 86400, 172800, 604800, 1209600, 2592000,
 }
 
 const (
@@ -58,7 +58,7 @@ func (r *Registro) Handler() client.MetricsHandler { return &handler{r: r} }
 // obter devolve (criando se preciso) a série do nome e das tags. Nil se o nome já existe com outro tipo.
 func (r *Registro) obter(nome, tipo string, tags map[string]string) *serie {
 	nome = sanear(nome)
-	rot := formatarRotulos(tags)
+	rot := formatarRotulos(nome, tags)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	f := r.familias[nome]
@@ -226,10 +226,23 @@ func linha(b *strings.Builder, nome, rotulos, extra string, v float64) {
 
 func numero(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }
 
+// prefixoFabrica marca as métricas da fábrica (emenda de 2026-12-02 ao ADR 0006).
+const prefixoFabrica = "chronos_"
+
+// rotulosFabrica são os únicos rótulos aceitos nas métricas da fábrica. Qualquer outro é descartado na
+// exposição, para nenhum dado sensível (projeto, story, repositório, autor, texto livre) vazar.
+var rotulosFabrica = map[string]bool{
+	"namespace": true, "task_queue": true, "workflow_type": true,
+	"workflow": true, "etapa": true, "motivo": true, "acao": true, "resultado": true,
+	"componente": true, "gate": true, "status": true, "categoria": true,
+}
+
 // formatarRotulos ordena as tags pelo nome e escapa os valores. Rótulo "le" é reservado ao histograma.
+// Nas métricas da fábrica (nome com prefixo chronos_), só passam os rótulos de rotulosFabrica.
 // Se duas chaves viram o mesmo nome depois de saneadas, vale a menor chave original: a saída não depende
 // da ordem do mapa.
-func formatarRotulos(tags map[string]string) string {
+func formatarRotulos(nome string, tags map[string]string) string {
+	fabrica := strings.HasPrefix(nome, prefixoFabrica)
 	originais := make([]string, 0, len(tags))
 	for k := range tags {
 		originais = append(originais, k)
@@ -239,7 +252,7 @@ func formatarRotulos(tags map[string]string) string {
 	vals := make(map[string]string, len(tags))
 	for _, o := range originais {
 		k := sanear(o)
-		if k == "le" || strings.HasPrefix(k, "__") {
+		if k == "le" || strings.HasPrefix(k, "__") || (fabrica && !rotulosFabrica[k]) {
 			continue
 		}
 		if _, existe := vals[k]; existe {

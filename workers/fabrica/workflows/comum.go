@@ -80,6 +80,8 @@ const maximoEventos = 40
 type execucao struct {
 	ctx    workflow.Context
 	estado domain.Estado
+	// etapaDesde marca a entrada na etapa atual, para a métrica de duração. Fica fora do estado para não mudar a query.
+	etapaDesde time.Time
 }
 
 // iniciar registra a query `estado`, passa a ouvir `alterarRoteamento` e publica os search attributes fixos.
@@ -136,6 +138,7 @@ func entradaInvalida(msg string) error {
 // `codigo` é um código de mensagem de domain/mensagens.go.
 func (x *execucao) etapa(etapa, codigo string, detalhe ...string) {
 	if x.estado.Etapa != etapa {
+		x.medirTransicao(x.estado.Etapa, etapa)
 		x.estado.Etapa = etapa
 		// O upsert só falha por erro de programação (tipo errado); não há o que tratar aqui.
 		_ = workflow.UpsertTypedSearchAttributes(x.ctx, chaveEtapa.ValueSet(etapa))
@@ -174,6 +177,7 @@ func (x *execucao) aguardar(p domain.Pendencia) (domain.Decisao, error) {
 	}
 	p.Detalhe = domain.Cauda(p.Detalhe, 4000)
 	x.estado.Pendencia = &p
+	desde := x.medirPendencia(p.Motivo)
 	x.etapa(domain.EtapaAguardandoHumano, domain.EventoAguardando, p.Motivo)
 	defer func() { x.estado.Pendencia = nil }()
 
@@ -185,6 +189,7 @@ func (x *execucao) aguardar(p domain.Pendencia) (domain.Decisao, error) {
 		sel.AddReceive(x.ctx.Done(), func(workflow.ReceiveChannel, bool) {})
 		sel.Select(x.ctx)
 		if err := x.ctx.Err(); err != nil {
+			x.medirEspera(p.Motivo, desde) // a espera encerrada sem decisão também conta, e costuma ser a mais longa
 			return d, err
 		}
 		if !recebeu {
@@ -192,6 +197,7 @@ func (x *execucao) aguardar(p domain.Pendencia) (domain.Decisao, error) {
 		}
 		d.Acao = strings.ToLower(strings.TrimSpace(d.Acao))
 		if slices.Contains(p.Opcoes, d.Acao) {
+			x.medirDecisao(p.Motivo, d.Acao, desde)
 			x.evento(domain.EventoDecisao, strings.TrimSpace(d.Acao+" "+d.Autor+" "+d.Comentario))
 			return d, nil
 		}
@@ -216,6 +222,7 @@ func (x *execucao) encerrar(etapa, codigo, detalhe string, err error) {
 		x.ctx = ctx
 	}
 	x.etapa(etapa, codigo, detalhe)
+	x.medirEncerramento(etapa)
 }
 
 // cli devolve a CLI de uma fila já validada.
