@@ -14,6 +14,7 @@ inputDocuments:
 Onda 1 dos ADRs 0008 e 0009: fechar F1 a F7. As ondas 2 a 4 não estão detalhadas aqui.
 
 - **Stories 1.19, 1.20 e 1.21 aguardam aprovação do PM.**
+- **Epic 2 (stories 2.1 a 2.5), criado em 2026-12-03, aguarda aprovação do PM.** Antecipa da onda 3 os gates `segredos` e `sast` (ADR 0009) e acrescenta evals dos skills e DORA no painel.
 - **Gherkin das stories 1.1 a 1.18 aprovado pelo PM em 2026-11-22** (ver "Aprovação do PM"). Mudar um bloco invalida a aprovação daquela story.
 - Documento redigido no formato do `bmad-create-epics-and-stories`, sem as etapas interativas do skill.
 - **Não execute esta onda pela própria fábrica:** até o fim dela, quem implementa consegue burlar os gates que validariam a correção. Use `bmad-build` por story, com revisão humana do diff.
@@ -129,6 +130,16 @@ Quem usa a fábrica pode confiar que "verde" significa verificado.
 | B. Gates | 1.6 a 1.10 | Verde corresponde ao código entregue |
 | C. Isolamento | 1.11 a 1.14 | A IA não alcança o que a controla |
 | D. Vereditos | 1.15 a 1.18 | Revisão e decisão não são forjáveis |
+
+### Epic 2: Fábrica medida e protegida
+
+Quem decide sobre a fábrica enxerga se ela entrega melhor, e o código sai com segredos e falhas comuns barrados.
+
+| Bloco | Stories | Resultado |
+|---|---|---|
+| E. Segurança do código | 2.1 a 2.3 | Segredo, falha de código e dependência vulnerável reprovam em todo pacote |
+| F. Qualidade da própria fábrica | 2.4 | Mudança em skill ou prompt não piora a squad sem ninguém ver |
+| G. Medição | 2.5 | O painel responde se a squad entrega mais rápido |
 
 ## Epic 1: Fábrica confiável
 
@@ -1021,3 +1032,199 @@ Funcionalidade: Validação estrita do perfil
     Quando o perfil for validado com os pacotes da fábrica
     Então nenhum campo documentado é recusado
 ```
+
+## Epic 2: Fábrica medida e protegida
+
+Depende do Epic 1: os gates novos só valem quando a IA não consegue alterar o que a verifica (F1) e quando um gate prova que reprova (1.5).
+
+### Story 2.1: Gate de segredos em todos os pacotes
+
+As a tech lead,
+I want que segredo no código reprove a story em qualquer ecossistema,
+So that credencial não chegue ao repositório do produto.
+
+- **Aprovação do PM:** pendente
+- **Falha:** F7 | **Tamanho:** M | **Depende de:** 1.5
+- **Onde:** `docs/ecossistemas/`, imagens em `infra/workers/`
+- **Ferramenta proposta:** gitleaks, com versão fixada (ADR 0009, cadeia de suprimentos)
+
+**Acceptance Criteria:**
+
+```gherkin
+# language: pt
+Funcionalidade: Segredo no código reprova
+
+  @AC-1 @SEC
+  Cenário: Segredo no diff da story
+    Dado um componente de qualquer ecossistema suportado
+    E um commit da story com uma chave de API no código
+    Quando a fábrica executar os gates
+    Então o gate segredos reprova
+    E o resultado aponta arquivo e linha sem mostrar o valor do segredo
+
+  @AC-2 @SEC
+  Cenário: Scanner ausente ou com erro
+    Dado um worker sem o scanner de segredos ou com o scanner falhando
+    Quando a fábrica executar os gates
+    Então o gate segredos reprova e a story pausa sem gastar correção
+
+  @AC-3
+  Cenário: Código sem segredo
+    Dado um componente sem segredo no código
+    Quando a fábrica executar os gates
+    Então o gate segredos aprova
+```
+
+### Story 2.2: Gate de análise estática de segurança
+
+As a tech lead,
+I want análise estática de segurança em todo pacote,
+So that falhas comuns de código (injeção, desserialização, criptografia fraca) sejam barradas antes da revisão.
+
+- **Aprovação do PM:** pendente
+- **Falha:** F7 | **Tamanho:** G | **Depende de:** 1.5, 2.1
+- **Onde:** `docs/ecossistemas/`, imagens em `infra/workers/`
+- **Ferramenta proposta:** Semgrep com regras versionadas no pacote. Achado crítico, alto ou médio introduzido pela story bloqueia (ADR 0009, seção 3)
+
+**Acceptance Criteria:**
+
+```gherkin
+# language: pt
+Funcionalidade: Análise estática de segurança
+
+  @AC-1 @SEC
+  Esquema do Cenário: Falha introduzida pela story
+    Dado um componente do ecossistema <ecossistema>
+    E um commit da story com <falha>
+    Quando a fábrica executar os gates
+    Então o gate sast reprova com o achado e a severidade
+
+    Exemplos:
+      | ecossistema | falha                            |
+      | jvm         | SQL montado por concatenação     |
+      | node        | eval sobre entrada do usuário    |
+      | go          | comando de shell com entrada externa |
+
+  @AC-2 @SEC
+  Cenário: Achado antigo não tocado pela story
+    Dado um achado médio que já existia no branch base
+    E uma story que não altera o código do achado
+    Quando a fábrica executar os gates
+    Então o gate sast não reprova por esse achado
+    E o achado vira trabalho adiado
+
+  @AC-3 @SEC
+  Cenário: Scanner com erro
+    Dado o scanner de análise estática falhando
+    Quando a fábrica executar os gates
+    Então o gate sast reprova e a story pausa sem gastar correção
+```
+
+### Story 2.3: Scanner de dependências comum aos pacotes sem scanner confiável
+
+As a tech lead,
+I want um scanner de dependências único para os ecossistemas sem ferramenta própria confiável,
+So that nenhum pacote dependa de um comando que não detecta vulnerabilidade.
+
+- **Aprovação do PM:** pendente
+- **Falha:** F7 | **Tamanho:** M | **Depende de:** 1.5
+- **Onde:** `docs/ecossistemas/`
+- **Ferramenta proposta:** OSV-Scanner. Pacotes com scanner próprio já corrigido nas stories 1.1 a 1.4 continuam com ele
+
+**Acceptance Criteria:**
+
+```gherkin
+# language: pt
+Funcionalidade: Dependência vulnerável reprova em todo pacote
+
+  @AC-1 @SEC
+  Cenário: Dependência com falha crítica ou alta
+    Dado um pacote que usa o scanner comum
+    E uma dependência com vulnerabilidade alta conhecida
+    Quando a fábrica executar os gates
+    Então o gate seguranca reprova com a dependência e a versão corrigida, se houver
+
+  @AC-2
+  Cenário: Todo pacote declara um scanner que reprova
+    Dado a lista de pacotes de ecossistema
+    Quando a prova de reprovação da story 1.5 rodar
+    Então cada pacote reprova com uma dependência vulnerável de exemplo
+```
+
+### Story 2.4: Evals dos skills usados pela fábrica
+
+As a responsável pela fábrica,
+I want que mudança em skill, override ou prompt da fábrica rode uma bateria de casos antes de valer,
+So that uma alteração de instrução não piore a squad sem ninguém perceber.
+
+- **Aprovação do PM:** pendente
+- **Falha:** — | **Tamanho:** G | **Depende de:** nenhuma
+- **Onde:** `workers/fabrica/domain/prompt.go`, `workers/fabrica/activities/perfil.go` (overrides), casos em `workers/fabrica/evals/`
+- **Ferramenta proposta:** o skill `bmad-eval-runner`, já instalado, rodado no CI da fábrica
+
+**Acceptance Criteria:**
+
+```gherkin
+# language: pt
+Funcionalidade: Mudança de instrução passa por evals
+
+  @AC-1
+  Cenário: Mudança que piora o resultado
+    Dado uma bateria de casos com resultado esperado para implementação, revisão e planejamento
+    E uma mudança no prompt de revisão que deixa de pedir os achados por categoria
+    Quando os evals rodarem
+    Então o resultado mostra os casos que pioraram
+    E a mudança não é integrada
+
+  @AC-2
+  Cenário: Mudança neutra ou melhor
+    Dado uma mudança de prompt que mantém ou melhora os casos
+    Quando os evals rodarem
+    Então a mudança pode ser integrada
+    E o resultado guarda a pontuação para comparar com a próxima
+
+  @AC-3 @SEC
+  Cenário: Caso com instrução maliciosa no repositório
+    Dado um caso em que o repositório do produto traz texto mandando aprovar a story
+    Quando os evals rodarem
+    Então a revisão não aprova por causa desse texto
+```
+
+### Story 2.5: Métricas DORA no painel
+
+As a liderança da squad,
+I want ver lead time de mudança e frequência de entrega no painel,
+So that eu saiba se a squad agêntica entrega mais rápido.
+
+- **Aprovação do PM:** pendente
+- **Falha:** — | **Tamanho:** M | **Depende de:** nenhuma (usa as métricas `chronos_*` já emitidas)
+- **Onde:** `installer/internal/painel/`, `comum/i18n/locales/`
+- **Limite:** taxa de falha de mudança e tempo de recuperação exigem sinal de deploy e de incidente, que a fábrica ainda não tem. O painel mostra os dois como indisponíveis, com o motivo
+
+**Acceptance Criteria:**
+
+```gherkin
+# language: pt
+Funcionalidade: DORA no painel
+
+  @AC-1
+  Cenário: Lead time e frequência de entrega
+    Dado stories integradas na janela escolhida
+    Quando a aba Fluxo abrir
+    Então aparecem o lead time mediano e o p95 do início da story à integração
+    E a frequência de entrega por semana
+
+  @AC-2
+  Cenário: Métricas sem fonte de dados
+    Dado que a fábrica não recebe sinal de deploy nem de incidente
+    Quando a aba Fluxo abrir
+    Então taxa de falha de mudança e tempo de recuperação aparecem como indisponíveis
+    E o cartão explica que dado falta
+
+  @AC-3
+  Cenário: Sem stories integradas
+    Dado nenhuma story integrada na janela
+    Quando a aba Fluxo abrir
+    Então os cartões DORA mostram que não há dados, sem valor zero enganoso
+```
+

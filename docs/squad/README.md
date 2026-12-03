@@ -1,5 +1,20 @@
 # Estrutura da squad
 
+## O que é uma squad agêntica
+
+**Squad agêntica** é um time de desenvolvimento em que os papéis (analista, PM, UX, arquiteto, dev, revisor, QA) são feitos por agentes de IA com papel, contexto e entregável definidos. O time trabalha num fluxo orquestrado e determinístico, a qualidade passa por gates objetivos e as decisões de produto, arquitetura e risco ficam com pessoas.
+
+| Elemento | Na squad-chronos |
+|---|---|
+| Papéis especializados | Personas BMAD, uma por papel; um agente não faz o trabalho de outro |
+| Fluxo da fábrica | O Temporal decide a etapa, as iterações e o escalonamento; o modelo executa dentro da etapa |
+| Verificação objetiva | Gates rodados pela fábrica, não pela IA; revisão por outra IA, em outra CLI |
+| Humano na decisão | Pessoas aprovam brief, PRD, arquitetura, Gherkin e escalonamentos, e autorizam qualquer efeito externo |
+
+Ela **não é** um copiloto (lá a pessoa executa e a IA sugere), **não é** autonomia total (sem gates e aprovações sobra um agente sem controle) e **não é** presa a uma stack (o que muda por produto é o contexto). "Squad virtual" é sinônimo aceito para quem não é da área técnica; o termo oficial é "squad agêntica".
+
+## Estrutura
+
 A squad tem **papéis fixos** (as personas BMAD) e um **fluxo fixo** (orquestrado pelo Temporal, ADR 0003). O que muda de um produto para outro é o **contexto** que cada papel recebe: o perfil do projeto e os pacotes de ecossistema (ADR 0004).
 
 ```
@@ -33,7 +48,10 @@ O revisor é o skill `bmad-code-review` executado por uma CLI diferente da que i
 | 1. Análise | `bmad-product-brief` | Brief | Product owner |
 | 2. Planejamento | `bmad-prd`, `bmad-ux` | PRD, UX | Product owner, design |
 | 3. Solução | `bmad-architecture`, `bmad-create-epics-and-stories`, `bmad-sprint-planning` | Arquitetura, stories por componente | Arquiteto |
+| Refinamento (por história) | Gherkin com `@AC` e `@SEC`; design e ameaças quando o risco é alto | História pronta | PM aprova o Gherkin no PR; tech lead aprova o design |
 | 4. Implementação | `bmad-build-auto` → gates → `bmad-code-review` | Código integrado | Tech lead (escalonamentos) |
+
+O refinamento por história e o pipeline de nove passos estão decididos (ADR 0008, detalhe em [`pipeline-da-story.md`](pipeline-da-story.md)), mas entram em ondas; o que já roda está no [fluxograma](fluxo.md), com a situação de cada caixa.
 
 Em greenfield, a fase 0 produz um perfil provisório e quem fecha ecossistema, framework e arquitetura é a fase 3. Em projeto existente, a fase 0 detecta o que já existe e a arquitetura **respeita** esse estado; mudar a stack exige ADR no produto.
 
@@ -72,6 +90,38 @@ O perfil lista **componentes**, cada um com caminho, ecossistema e arquitetura p
 1. O onboarding copia os pacotes usados para `.chronos/ecossistemas/` no repositório do produto e cria overrides em `_bmad/custom/` do produto, apontando para esses arquivos e para `.chronos/projeto.yaml` (ex.: `persistent_facts = ["file:{project-root}/.chronos/projeto.yaml", "file:{project-root}/.chronos/ecossistemas/jvm.md"]` nos skills de arquitetura, build, code review e testes).
 2. A activity que chama a CLI inclui no prompt o componente da story e os comandos de gate resolvidos.
 3. Atualizar um pacote na fábrica não altera produtos já em andamento. A atualização é uma story no produto, que copia a nova versão.
+
+## Gates planejados
+
+Decididos e ainda não implementados. Entram com os mesmos nomes padronizados, com o comando no pacote de ecossistema.
+
+| Gate | Para quê | Quando |
+|---|---|---|
+| `testar_aceitacao` | Cada cenário do Gherkin tem teste, escrito antes do código | Onda 2 (ADR 0008) |
+| `segredos` | Segredo no código reprova (gitleaks proposto) | Epic 2, story 2.1 |
+| `sast` | Falhas comuns de código (Semgrep proposto) | Epic 2, story 2.2 |
+| `mutacao` | 100% dos mutantes válidos mortos no código alterado, em risco médio e alto | Onda 3 (ADR 0008) |
+| `imagem` | Vulnerabilidades na imagem de container | Onda 3 (ADR 0009) |
+| `desempenho` | p95, erros e vazão no orçamento, em caminho crítico | Onda 4 (ADR 0008) |
+| `ataque` | DAST, fuzz e agente atacante em ambiente efêmero | Onda 4 (ADR 0009) |
+
+## Observabilidade
+
+O painel (`chronos painel --abrir`; `--demo` para exemplos) tem cinco abas:
+
+| Aba | Mostra | Fonte |
+|---|---|---|
+| Quadro | Execuções por etapa | Search attribute `Etapa` |
+| Fluxo | Funil, idade e espera; lead time, tempo por etapa, espera humana por motivo, pendências e encerramentos | Execuções e métricas `chronos_*` |
+| Saúde | Servidor Temporal e workers (duração e falhas por activity, vagas, pollers) | Prometheus: servidor e `/metrics` do worker |
+| IA | Custo, tokens por tipo, CLI e modelo, execuções e duração | `chronos_ia_*` |
+| Qualidade | Primeira passada verde, gates, achados de revisão, iterações | `chronos_*` |
+
+Os nomes e rótulos das métricas `chronos_*` são contrato (emenda ao ADR 0006); a lista está em [`docs/fabrica/arquitetura.md`](../fabrica/arquitetura.md). Nenhum rótulo leva dado pessoal: por isso a telemetria OpenTelemetry do Claude Code não é ligada ([`docs/decisoes.md`](../decisoes.md)).
+
+## Próximos passos
+
+O Epic 2 (`_bmad-output/planning-artifacts/epics.md`) traz, para aprovação do PM: gates de segredos e de análise estática, scanner de dependências comum, evals dos skills da fábrica e métricas DORA no painel.
 
 ## Roteamento por ambiente
 
