@@ -25,9 +25,10 @@
     if (v == null || !Number.isFinite(v)) return '—';
     if (u === 's') return v < 1 ? nf1.format(v * 1000 < 10 ? v * 1000 : Math.round(v * 1000)) + ' ms' : nf2.format(v) + ' s';
     if (u === 'rps') return (Math.abs(v) >= 1000 ? nfc.format(v) : (Math.abs(v) < 10 ? nf2 : nf1).format(v)) + '/s';
+    if (u === 'B') { const k = ['B', 'KB', 'MB', 'GB']; let i = 0, x = v; while (Math.abs(x) >= 1024 && i < k.length - 1) { x /= 1024; i++; } return nf1.format(x) + ' ' + k[i]; }
     return Math.abs(v) >= 10000 ? nfc.format(v) : nf1.format(v);
   }
-  const partes = (v, u) => { const s = fmt(v, u); const m = s.match(/^(.*?)\s?(ms|s|\/s)$/); return m ? [m[1], m[2]] : [s, '']; };
+  const partes = (v, u) => { const s = fmt(v, u); const m = s.match(/^(.*?)\s?(ms|s|\/s|B|KB|MB|GB)$/); return m ? [m[1], m[2]] : [s, '']; };
   function desde(d) {
     const s = (new Date(d) - Date.now()) / 1000, abs = Math.abs(s);
     if (abs < 60) return rtf.format(Math.round(s), 'second');
@@ -49,6 +50,7 @@
   const CORES_FIXAS = {
     s_completed: '--bom', s_failed: '--critico', s_timed_out: '--serio', s_terminated: '--atencao', s_canceled: '--neutro',
     outras: '--c-outras', s_backlog: '--c1', s_p95: '--c1', s_erros: '--c1', f_concluidas: '--c1',
+    s_sem_worker: '--c1', s_timeouts: '--c1', s_p99: '--c1',
   };
   const ORDEM_FIXA = ['s_completed', 's_failed', 's_timed_out', 's_terminated', 's_canceled'];
   const slots = new Map(); // por gráfico: chave → slot categórico, estável entre atualizações
@@ -83,8 +85,10 @@
   const esconderDica = () => { dica.hidden = true; };
 
   // ───────── Escalas ─────────
-  function escalaY(max, n = 4) {
+  // Em bytes, a escala usa potências de 1024 para que as marcas caiam em valores redondos de KB, MB e GB.
+  function escalaY(max, unidade, n = 4) {
     if (!(max > 0)) max = 1;
+    if (unidade === 'B' && max >= 1024) { const k = 1024 ** Math.min(3, Math.floor(Math.log(max) / Math.log(1024))); const e = escalaY(max / k, '', n); return { topo: e.topo * k, marcas: e.marcas.map(v => v * k) }; }
     const bruto = max / n, mag = 10 ** Math.floor(Math.log10(bruto)), norm = bruto / mag;
     const passo = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
     const topo = Math.ceil(max / passo - 1e-9) * passo, marcas = [];
@@ -174,7 +178,7 @@
       let max = 0;
       if (this.forma === 'colunas') this.tempos.forEach(tm => { let s = 0; vis.forEach(x => { s += this.mapas.get(x.chave).get(tm) || 0; }); max = Math.max(max, s); });
       else vis.forEach(x => x.pontos.forEach(p => { max = Math.max(max, p[1]); }));
-      const { topo, marcas } = escalaY(max);
+      const { topo, marcas } = escalaY(max, this.unidade);
       const rotY = marcas.map(v => fmt(v, this.unidade));
       const ml = Math.max(...rotY.map(s => s.length)) * 6.4 + 12, mr = 8, mt = 8, mb = 22;
       const pw = Math.max(10, W - ml - mr), ph = Math.max(10, H - mt - mb);
@@ -683,8 +687,9 @@
 
   // ───────── Vista Saúde (Prometheus) ─────────
   const PRESETS = [[900, '15 min'], [3600, '1 h'], [21600, '6 h'], [86400, '24 h'], [604800, '7 d']];
-  const STATS = [['concluidos', 'm_concluidos'], ['falhas', 'm_falhas'], ['backlog', 'm_backlog'], ['latencia', 'm_latencia'], ['erros', 'm_erros']];
-  const SERIES = ['resultados', 'backlog_fila', 'requisicoes', 'latencia_op', 'erros_tipo', 'persistencia'];
+  const STATS = [['concluidos', 'm_concluidos'], ['falhas', 'm_falhas'], ['backlog', 'm_backlog'], ['latencia', 'm_latencia'], ['erros', 'm_erros'], ['sem_worker', 'm_sem_worker'], ['timeouts', 'm_timeouts']];
+  const SERIES = ['resultados', 'continue_as_new', 'duracao_workflow', 'backlog_fila', 'espera_fila', 'entregas_fila', 'polls_vazios', 'timeouts_atividade', 'requisicoes', 'latencia_op', 'erros_tipo', 'persistencia', 'historico', 'historico_eventos'];
+  const ALERTA = { falhas: 'critico', sem_worker: 'serio', timeouts: 'serio' };
   const saude = { cards: {}, graficos: {} };
   function montarSaude() {
     const barra = $('periodo'); barra.replaceChildren();
@@ -743,8 +748,8 @@
     STATS.forEach(([id, k]) => {
       const p = por[id]; if (!p) return;
       const [v, u] = partes(p.valor, p.unidade);
-      const ruim = id === 'falhas' && p.valor > 0;
-      st.append(tile(t(k), v, u, { cls: ruim ? 'critico' : '', estado: ruim ? 'var(--critico)' : '', spark: p.series?.[0]?.pontos }));
+      const ruim = ALERTA[id] && p.valor > 0 ? ALERTA[id] : '';
+      st.append(tile(t(k), v, u, { cls: ruim, estado: ruim ? `var(--${ruim})` : '', spark: p.series?.[0]?.pontos }));
     });
     SERIES.forEach(id => {
       const p = por[id], c = saude.cards[id]; if (!p) return;
@@ -753,7 +758,8 @@
       saude.graficos[id].atualizar({ inicio: resp.inicio, fim: resp.fim, passo: resp.passo, series: p.series || [] });
       c.renovarTabela();
     });
-    const falhasN = por.falhas?.valor || 0;
+    // O selo da aba soma tudo o que acende alerta (falhas, tarefas sem worker, timeouts), para ser visto das outras abas.
+    const falhasN = Object.keys(ALERTA).reduce((s, id) => s + (por[id]?.valor || 0), 0);
     const nS = abas.saude.querySelector('.n'); nS.textContent = falhasN > 0 ? fmt(falhasN, 'n') : ''; nS.hidden = !(falhasN > 0); nS.classList.toggle('alerta-n', falhasN > 0);
   }
 

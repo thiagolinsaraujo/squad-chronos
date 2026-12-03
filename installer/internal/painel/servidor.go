@@ -117,6 +117,10 @@ var chavesPagina = []string{
 	"p_resultados", "p_resultados_desc", "p_backlog_fila", "p_backlog_fila_desc", "p_requisicoes", "p_requisicoes_desc",
 	"p_latencia_op", "p_latencia_op_desc", "p_erros_tipo", "p_erros_tipo_desc", "p_persistencia", "p_persistencia_desc",
 	"s_completed", "s_failed", "s_timed_out", "s_terminated", "s_canceled", "s_backlog", "s_p95", "s_erros",
+	"m_sem_worker", "m_timeouts", "p_duracao_workflow", "p_duracao_workflow_desc", "p_espera_fila", "p_espera_fila_desc",
+	"p_entregas_fila", "p_entregas_fila_desc", "p_polls_vazios", "p_polls_vazios_desc", "p_timeouts_atividade",
+	"p_timeouts_atividade_desc", "p_historico", "p_historico_desc", "p_historico_eventos", "p_historico_eventos_desc",
+	"p_continue_as_new", "p_continue_as_new_desc", "s_sem_worker", "s_timeouts", "s_p99",
 }
 
 func (s *Servidor) execucoes(w http.ResponseWriter, r *http.Request) {

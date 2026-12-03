@@ -99,6 +99,12 @@ var definicoes = []definicao{
 	{id: "erros", tipo: "stat", forma: "linha", unidade: "rps",
 		valor:     `sum(rate(service_error_with_type[{janela}])) or vector(0)`,
 		consultas: []consulta{{chave: "s_erros", expr: `sum(rate(service_error_with_type[{taxa}])) or vector(0)`}}},
+	{id: "sem_worker", tipo: "stat", forma: "colunas", unidade: "n",
+		valor:     `sum(increase(no_poller_tasks{ns,taskqueue!~"temporal_sys.*|chronos-demo"}[{janela}])) or vector(0)`,
+		consultas: []consulta{{chave: "s_sem_worker", expr: `sum(increase(no_poller_tasks{ns,taskqueue!~"temporal_sys.*|chronos-demo"}[{passo}])) or vector(0)`}}},
+	{id: "timeouts", tipo: "stat", forma: "colunas", unidade: "n",
+		valor:     `sum(increase(activity_timeout{ns}[{janela}])) or vector(0)`,
+		consultas: []consulta{{chave: "s_timeouts", expr: `sum(increase(activity_timeout{ns}[{passo}])) or vector(0)`}}},
 
 	{id: "resultados", tipo: "serie", forma: "colunas", unidade: "n", consultas: []consulta{
 		{chave: "s_completed", expr: `sum(increase(workflow_success{ns}[{passo}]))`},
@@ -107,8 +113,26 @@ var definicoes = []definicao{
 		{chave: "s_terminated", expr: `sum(increase(workflow_terminate{ns}[{passo}]))`},
 		{chave: "s_canceled", expr: `sum(increase(workflow_cancel{ns}[{passo}]))`},
 	}},
+	{id: "continue_as_new", tipo: "serie", forma: "colunas", unidade: "n", consultas: []consulta{
+		{expr: `sum by (workflowType) (increase(workflow_continued_as_new{ns}[{passo}]))`, rotulos: []string{"workflowType"}},
+	}},
+	{id: "duracao_workflow", tipo: "serie", forma: "linha", unidade: "s", consultas: []consulta{
+		{expr: `histogram_quantile(0.95, sum by (le, workflowType) (rate(workflow_schedule_to_close_latency_bucket{ns}[{taxa}])))`, rotulos: []string{"workflowType"}},
+	}},
 	{id: "backlog_fila", tipo: "serie", forma: "linha", unidade: "n", consultas: []consulta{
 		{expr: `sum by (taskqueue, task_type) (approximate_backlog_count{ns,taskqueue!~"temporal_sys.*"})`, rotulos: []string{"taskqueue", "task_type"}},
+	}},
+	{id: "espera_fila", tipo: "serie", forma: "linha", unidade: "s", consultas: []consulta{
+		{expr: `histogram_quantile(0.95, sum by (le, taskqueue, task_type) (rate(task_schedule_to_start_latency_bucket{ns,taskqueue!~"temporal_sys.*"}[{taxa}])))`, rotulos: []string{"taskqueue", "task_type"}},
+	}},
+	{id: "entregas_fila", tipo: "serie", forma: "linha", unidade: "rps", consultas: []consulta{
+		{expr: `sum by (taskqueue, task_type) (rate(poll_success{ns,taskqueue!~"temporal_sys.*"}[{taxa}]))`, rotulos: []string{"taskqueue", "task_type"}},
+	}},
+	{id: "polls_vazios", tipo: "serie", forma: "linha", unidade: "rps", consultas: []consulta{
+		{expr: `sum by (taskqueue, task_type) (rate(poll_timeouts{ns,taskqueue!~"temporal_sys.*"}[{taxa}]))`, rotulos: []string{"taskqueue", "task_type"}},
+	}},
+	{id: "timeouts_atividade", tipo: "serie", forma: "colunas", unidade: "n", consultas: []consulta{
+		{expr: `sum by (activityType, timeout_type) (increase(activity_timeout{ns}[{passo}]))`, rotulos: []string{"activityType", "timeout_type"}},
 	}},
 	{id: "requisicoes", tipo: "serie", forma: "linha", unidade: "rps", consultas: []consulta{
 		{expr: `sum by (operation) (rate(service_requests{service_name="frontend"}[{taxa}]))`, rotulos: []string{"operation"}},
@@ -121,6 +145,12 @@ var definicoes = []definicao{
 	}},
 	{id: "persistencia", tipo: "serie", forma: "linha", unidade: "s", consultas: []consulta{
 		{expr: `histogram_quantile(0.95, sum by (le, operation) (rate(persistence_latency_bucket[{taxa}])))`, rotulos: []string{"operation"}},
+	}},
+	{id: "historico", tipo: "serie", forma: "linha", unidade: "B", consultas: []consulta{
+		{chave: "s_p99", expr: `histogram_quantile(0.99, sum by (le) (rate(history_size_bucket{ns,operation="CompletionStats"}[{taxa}])))`},
+	}},
+	{id: "historico_eventos", tipo: "serie", forma: "linha", unidade: "n", consultas: []consulta{
+		{chave: "s_p99", expr: `histogram_quantile(0.99, sum by (le) (rate(history_count_bucket{ns,operation="CompletionStats"}[{taxa}])))`},
 	}},
 }
 
@@ -283,7 +313,7 @@ func Limitar(series []Serie, unidade string) []Serie {
 		return series
 	}
 	manter, resto := series[:MaxSeries-1], series[MaxSeries-1:]
-	// Somar latências não faz sentido; para segundos, "outras" mostra o pior valor de cada instante.
+	// Somar latências ou tamanhos não faz sentido; para segundos e bytes, "outras" mostra o pior valor de cada instante.
 	acc := map[float64]float64{}
 	var tempos []float64
 	for _, s := range resto {
@@ -292,7 +322,7 @@ func Limitar(series []Serie, unidade string) []Serie {
 			if !existe {
 				tempos = append(tempos, p[0])
 			}
-			if unidade == "s" {
+			if unidade == "s" || unidade == "B" {
 				acc[p[0]] = math.Max(v, p[1])
 			} else {
 				acc[p[0]] = v + p[1]

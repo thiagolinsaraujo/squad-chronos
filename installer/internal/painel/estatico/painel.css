@@ -162,6 +162,7 @@
   .tile .estado { width: 8px; height: 8px; border-radius: 2px; flex: none }
   .tile.atencao { border-color: color-mix(in oklab, var(--atencao) 60%, transparent); background: color-mix(in oklab, var(--atencao) 10%, var(--superficie)) }
   .tile.critico { border-color: color-mix(in oklab, var(--critico) 45%, transparent) }
+  .tile.serio { border-color: color-mix(in oklab, var(--serio) 45%, transparent) }
   .tile .spark { position: absolute; inset: auto 0 0 0; height: 38px; width: 100%; opacity: .9; pointer-events: none }
   .tile:has(.spark) { padding-bottom: 44px }
   .heroi .tile:first-child { grid-column: span 2; background: linear-gradient(135deg, var(--acento-suave), var(--superficie) 70%) }

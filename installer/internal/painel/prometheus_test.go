@@ -5,6 +5,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -144,5 +146,68 @@ func TestServeEstaticos(t *testing.T) {
 		if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Content-Type"), tipo) {
 			t.Errorf("%s: %d %s", caminho, resp.StatusCode, resp.Header.Get("Content-Type"))
 		}
+	}
+}
+
+// Toda métrica definida aparece na aba Saúde e tem título nos catálogos; senão o servidor consulta e ninguém vê.
+func TestDefinicoesEstaoNaPagina(t *testing.T) {
+	js, err := estatico.ReadFile("estatico/painel.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Lê os ids das listas STATS ([['id', 'chave'], …]) e SERIES (['id', …]) do painel.js.
+	lista := func(nome string) []string {
+		m := regexp.MustCompile(`const ` + nome + ` = \[(.*)\];`).FindSubmatch(js)
+		if m == nil {
+			t.Fatalf("lista %s não encontrada no painel.js", nome)
+		}
+		padrao := `'([a-z_]+)'`
+		if nome == "STATS" {
+			padrao = `\['([a-z_]+)'`
+		}
+		var ids []string
+		for _, g := range regexp.MustCompile(padrao).FindAllSubmatch(m[1], -1) {
+			ids = append(ids, string(g[1]))
+		}
+		return ids
+	}
+	stats, series := lista("STATS"), lista("SERIES")
+	chaves := map[string]bool{}
+	for _, k := range chavesPagina {
+		chaves[k] = true
+	}
+	for _, d := range definicoes {
+		titulo := "p_" + d.id
+		if d.tipo == "stat" {
+			titulo = "m_" + d.id
+		}
+		lista := series
+		if d.tipo == "stat" {
+			lista = stats
+		}
+		if !slices.Contains(lista, d.id) {
+			t.Errorf("%s (%s) não está na lista certa do painel.js: stats %v, séries %v", d.id, d.tipo, stats, series)
+		}
+		if !chaves[titulo] {
+			t.Errorf("%s: falta %q em chavesPagina", d.id, titulo)
+		}
+		if d.tipo == "serie" && !chaves[titulo+"_desc"] {
+			t.Errorf("%s: falta %q em chavesPagina", d.id, titulo+"_desc")
+		}
+		for _, c := range d.consultas {
+			if c.chave != "" && !chaves[c.chave] {
+				t.Errorf("%s: falta a série %q em chavesPagina", d.id, c.chave)
+			}
+		}
+	}
+}
+
+func TestLimitarUsaOMaximoParaBytes(t *testing.T) {
+	var ss []Serie
+	for i := 0; i < 10; i++ {
+		ss = append(ss, Serie{Chave: string(rune('a' + i)), Pontos: [][2]float64{{1, float64(i)}}})
+	}
+	if p := Limitar(ss, "B")[MaxSeries-1].Pontos; p[0][1] != 3 {
+		t.Errorf("bytes usam o máximo, não a soma: %+v", p)
 	}
 }

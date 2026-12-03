@@ -23,3 +23,27 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-6-nenhuma-aprovacao-com-zero-gates.md`
   summary: Caminhos api e ./api passam como componentes distintos.
   evidence: Reproduzido com 12 gates na mesma pasta; perfil.Validar compara texto.
+
+- source_spec: none
+  summary: Métricas do painel 2/6 — worker expõe /metrics do SDK Go, Prometheus coleta e a Saúde mostra os workers (emenda ao ADR 0006).
+  evidence: Separado do épico "Métricas completas no painel" por ser entregável independente; o usuário escolheu uma spec por entrega e pediu as seis em sequência.
+
+- source_spec: none
+  summary: Métricas do painel 3/6 — métricas da fábrica via workflow.GetMetricsHandler e activity.GetMetricsHandler (lead time, tempo por etapa, espera humana, escalonamentos, gates, iterações, achados de revisão), com GetVersion e replay.
+  evidence: Separado do épico "Métricas completas no painel" por ser entregável independente; depende da 2/6.
+
+- source_spec: none
+  summary: Métricas do painel 4/6 — tokens e custo por execução de CLI, lidos do JSON de cada CLI, como métricas por CLI, modelo e etapa.
+  evidence: Separado do épico "Métricas completas no painel" por ser entregável independente; depende da 2/6.
+
+- source_spec: none
+  summary: Métricas do painel 5/6 — OpenTelemetry do Claude Code nas CLIs do worker, com receptor OTLP no Prometheus, sem vazar credenciais (F6).
+  evidence: Separado do épico "Métricas completas no painel" por ser entregável independente.
+
+- source_spec: none
+  summary: Métricas do painel 6/6 — abas IA e Qualidade, Fluxo ampliado, demo e i18n nos três catálogos.
+  evidence: Separado do épico "Métricas completas no painel" por ser entregável independente; depende das 3/6 a 5/6.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-metricas-1-saude-servidor.md`
+  summary: As consultas novas da Saúde não rodaram num Prometheus de verdade, e o p95 de duração dos workflows pode estar limitado pelo maior bucket do histograma.
+  evidence: maybe-false (seria medium). O Docker estava parado; os nomes foram conferidos no /metrics do servidor, mas não as expressões. Prova: subir o compose (make temporal-up), abrir a Saúde e ver os 9 gráficos novos com dados; conferir o maior `le` de `workflow_schedule_to_close_latency_bucket` contra workflows que esperam dias por uma pessoa.
