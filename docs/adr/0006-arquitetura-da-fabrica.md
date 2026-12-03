@@ -48,8 +48,14 @@ Os workflows emitem métricas `chronos_*` por `workflow.GetMetricsHandler`, que 
 | `chronos_story_primeira_passada` | counter | `resultado`: `verde` ou `vermelho` |
 | `chronos_gates` | counter | `componente`, `gate`, `status` |
 | `chronos_revisao_achados` | counter | `categoria` (`decision-needed`, `patch`, `defer` ou `outra`) |
+| `chronos_ia_tokens` | counter | `cli`, `modelo`, `etapa`, `tipo` (`entrada`, `saida`, `cache_leitura`, `cache_escrita`) |
+| `chronos_ia_custo_microdolares` | counter | `cli`, `modelo`, `etapa` (USD × 1e6, arredondado) |
+| `chronos_ia_execucoes` | counter | `cli`, `etapa`, `status`: `concluido`, `bloqueado`, `mudancas`, `outro` ou `erro` (activity falhou sem cancelamento) |
+| `chronos_ia_duracao` | timer | `cli`, `etapa` (`duracaoSegundos` do resultado) |
 
-`workflow` é o tipo do workflow. O registro do worker só aceita, nas métricas `chronos_*`, os rótulos `namespace`, `task_queue`, `workflow_type`, `workflow`, `etapa`, `motivo`, `acao`, `resultado`, `componente`, `gate`, `status` e `categoria`; qualquer outro é descartado. Nenhum rótulo leva projeto, story, repositório, autor, comentário ou texto livre. Detalhe em `docs/fabrica/arquitetura.md`.
+`workflow` é o tipo do workflow. O registro do worker só aceita, nas métricas `chronos_*`, os rótulos `namespace`, `task_queue`, `workflow_type`, `workflow`, `etapa`, `motivo`, `acao`, `resultado`, `componente`, `gate`, `status`, `categoria`, `cli`, `modelo` e `tipo`; qualquer outro é descartado. Nenhum rótulo leva projeto, story, repositório, autor, comentário ou texto livre. Detalhe em `docs/fabrica/arquitetura.md`.
+
+As métricas `chronos_ia_*` vêm dos campos aditivos `consumo`, `turnos` e `reaproveitado` de `ResultadoSkill`: a activity `ExecutarSkill` lê tokens e custo da saída JSON da CLI e só os devolve; o workflow emite logo depois de cada chamada. `cli` vem da fila, `etapa` é a etapa do workflow no momento da chamada e `modelo` só aceita `[a-z0-9._-]` até 64 caracteres (fora disso, `desconhecido`). Consumo ilegível fica vazio e nunca faz a story falhar.
 
 ## Consequências
 

@@ -15,6 +15,12 @@ const (
 	MetricaStoryPrimeiraPassada = "chronos_story_primeira_passada" // counter {resultado: verde|vermelho}
 	MetricaGates                = "chronos_gates"                  // counter {componente, gate, status}
 	MetricaRevisaoAchados       = "chronos_revisao_achados"        // counter {categoria}
+
+	// Consumo das CLIs de IA, a partir do resultado de ExecutarSkill.
+	MetricaIATokens    = "chronos_ia_tokens"             // counter {cli, modelo, etapa, tipo}
+	MetricaIACusto     = "chronos_ia_custo_microdolares" // counter {cli, modelo, etapa}: USD × 1e6, arredondado
+	MetricaIAExecucoes = "chronos_ia_execucoes"          // counter {cli, etapa, status}
+	MetricaIADuracao   = "chronos_ia_duracao"            // timer {cli, etapa}: DuracaoSegundos do resultado
 )
 
 // Rótulos das métricas da fábrica.
@@ -28,7 +34,52 @@ const (
 	RotuloGate       = "gate"
 	RotuloStatus     = "status"
 	RotuloCategoria  = "categoria"
+	RotuloCLI        = "cli"
+	RotuloModelo     = "modelo"
+	RotuloTipo       = "tipo"
 )
+
+// Valores do rótulo `tipo` de chronos_ia_tokens.
+const (
+	TipoTokenEntrada      = "entrada"
+	TipoTokenSaida        = "saida"
+	TipoTokenCacheLeitura = "cache_leitura"
+	TipoTokenCacheEscrita = "cache_escrita"
+)
+
+// ModeloDesconhecido é o rótulo `modelo` quando a CLI não informa o modelo ou o nome não serve de rótulo.
+const ModeloDesconhecido = "desconhecido"
+
+// StatusExecucaoErro é o `status` de chronos_ia_execucoes quando a activity falha sem cancelamento.
+// StatusExecucaoOutro agrupa status fora do contrato de ResultadoSkill.
+const (
+	StatusExecucaoErro  = "erro"
+	StatusExecucaoOutro = "outro"
+)
+
+// ModeloDeRotulo devolve o nome do modelo se ele servir de rótulo (só [a-z0-9._-], até 64 caracteres)
+// e ModeloDesconhecido caso contrário.
+func ModeloDeRotulo(m string) string {
+	if m == "" || len(m) > 64 {
+		return ModeloDesconhecido
+	}
+	for i := 0; i < len(m); i++ {
+		c := m[i]
+		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-') {
+			return ModeloDesconhecido
+		}
+	}
+	return m
+}
+
+// StatusDeExecucao devolve o status do resultado para rótulo, sem deixar texto fora do contrato passar.
+func StatusDeExecucao(s string) string {
+	switch s {
+	case StatusConcluido, StatusBloqueado, StatusMudancas:
+		return s
+	}
+	return StatusExecucaoOutro
+}
 
 // Valores do rótulo `resultado` da primeira passada.
 const (

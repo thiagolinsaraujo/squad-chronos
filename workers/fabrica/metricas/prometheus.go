@@ -235,6 +235,7 @@ var rotulosFabrica = map[string]bool{
 	"namespace": true, "task_queue": true, "workflow_type": true,
 	"workflow": true, "etapa": true, "motivo": true, "acao": true, "resultado": true,
 	"componente": true, "gate": true, "status": true, "categoria": true,
+	"cli": true, "modelo": true, "tipo": true,
 }
 
 // formatarRotulos ordena as tags pelo nome e escapa os valores. Rótulo "le" é reservado ao histograma.

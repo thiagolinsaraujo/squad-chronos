@@ -153,7 +153,9 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 				entrada.SpecEsperado = domain.SpecEsperado(in)
 			}
 			var r domain.ResultadoSkill
-			if err := x.chamar(opIA, fila, domain.AtividadeExecutarSkill, entrada, &r); err != nil {
+			errImpl := x.chamar(opIA, fila, domain.AtividadeExecutarSkill, entrada, &r)
+			x.medirIA(fila, r, errImpl)
+			if err := errImpl; err != nil {
 				if temporal.IsCanceledError(err) {
 					return err
 				}
@@ -240,6 +242,7 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 				Worktree: t.wt.Caminho, Skill: domain.SkillCodeReview,
 				Prompt: domain.PromptRevisao(cli(fila), in, arquivoSpec, t.wt.CommitBase),
 			}, &r)
+			x.medirIA(fila, r, errRev)
 			if errRev != nil && temporal.IsCanceledError(errRev) {
 				return errRev
 			}

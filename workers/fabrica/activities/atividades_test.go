@@ -229,6 +229,22 @@ printf '{"status":"done","summary":"feito","spec_file":"specs/s.md","followup_re
 		if existe(filepath.Join(wt.Caminho, "rodou.txt")) {
 			t.Error("com resultado já gravado, a CLI não deveria rodar de novo")
 		}
+		if !r.Reaproveitado || len(r.Consumo) != 0 {
+			t.Errorf("resultado reaproveitado vem marcado e sem consumo (o workflow usa isso para não contar): %+v", r)
+		}
+	})
+
+	t.Run("consumo da saída", func(t *testing.T) {
+		cliFalsa(t, `printf '{"status":"done"}' > "$CHRONOS_RESULTADO"
+printf '{"type":"result","num_turns":3,"modelUsage":{"claude-opus-5-5[1m]":{"inputTokens":12,"outputTokens":34,"cacheReadInputTokens":56,"cacheCreationInputTokens":78,"costUSD":0.25,"canonicalModel":"claude-opus-5-5"}}}'`)
+		r, err := a.ExecutarSkill(ctx, domain.EntradaSkill{Worktree: wt.Caminho, Skill: "bmad-prd", Prompt: "p3 " + domain.MarcadorResultado})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []domain.ConsumoIA{{Modelo: "claude-opus-5-5", TokensEntrada: 12, TokensSaida: 34, TokensCacheLeitura: 56, TokensCacheEscrita: 78, CustoUSD: 0.25}}
+		if r.Turnos != 3 || len(r.Consumo) != 1 || r.Consumo[0] != want[0] {
+			t.Errorf("consumo = %+v, turnos = %d", r.Consumo, r.Turnos)
+		}
 	})
 }
 

@@ -166,3 +166,92 @@ func TestMetricasStoryFalha(t *testing.T) {
 	require.Contains(t, txt, `chronos_lead_time_count{etapa="falhou",workflow="StoryWorkflow"} 1`)
 	require.NotContains(t, txt, "chronos_story_iteracoes")
 }
+
+// Critério de aceite da 4/6: o consumo devolvido por ExecutarSkill vira chronos_ia_* por CLI, modelo e etapa.
+func TestMetricasConsumoIA(t *testing.T) {
+	env, reg := ambienteComMetricas(t)
+	impl := feito
+	impl.CLI = "claude"
+	impl.DuracaoSegundos = 90
+	impl.Consumo = []domain.ConsumoIA{
+		{Modelo: "claude-opus-5-5", TokensEntrada: 1200, TokensSaida: 340, TokensCacheLeitura: 5000, TokensCacheEscrita: 800, CustoUSD: 0.1234567},
+		{Modelo: "claude-haiku-4-5", TokensEntrada: 10, CustoUSD: 0.0001},
+		{Modelo: "modelo com espaço/../x", TokensSaida: 7},
+	}
+	rev := aprovada
+	rev.CLI = "codex"
+	rev.Consumo = []domain.ConsumoIA{{Modelo: domain.ModeloDesconhecido, TokensEntrada: 50, TokensCacheLeitura: 20}}
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillBuildAuto)).Return(impl, nil).Once()
+	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(verde, nil).Once()
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillCodeReview)).Return(rev, nil).Once()
+
+	env.ExecuteWorkflow(domain.WorkflowStory, entradaStory())
+	require.NoError(t, env.GetWorkflowError())
+
+	opus := []string{domain.RotuloCLI, "claude", domain.RotuloEtapa, domain.EtapaImplementacao, domain.RotuloModelo, "claude-opus-5-5"}
+	require.Equal(t, 1200.0, serie(t, reg, domain.MetricaIATokens, append(opus, domain.RotuloTipo, domain.TipoTokenEntrada)...))
+	require.Equal(t, 340.0, serie(t, reg, domain.MetricaIATokens, append(opus, domain.RotuloTipo, domain.TipoTokenSaida)...))
+	require.Equal(t, 5000.0, serie(t, reg, domain.MetricaIATokens, append(opus, domain.RotuloTipo, domain.TipoTokenCacheLeitura)...))
+	require.Equal(t, 800.0, serie(t, reg, domain.MetricaIATokens, append(opus, domain.RotuloTipo, domain.TipoTokenCacheEscrita)...))
+	require.Equal(t, 123457.0, serie(t, reg, domain.MetricaIACusto, opus...))
+	require.Equal(t, 100.0, serie(t, reg, domain.MetricaIACusto, domain.RotuloModelo, "claude-haiku-4-5"))
+	require.Equal(t, 7.0, serie(t, reg, domain.MetricaIATokens, domain.RotuloModelo, domain.ModeloDesconhecido, domain.RotuloCLI, "claude"))
+	require.NotContains(t, reg.Texto(), "espaço")
+
+	codex := []string{domain.RotuloCLI, "codex", domain.RotuloEtapa, domain.EtapaRevisao}
+	require.Equal(t, 50.0, serie(t, reg, domain.MetricaIATokens, append(codex, domain.RotuloTipo, domain.TipoTokenEntrada)...))
+	require.Equal(t, -1.0, serie(t, reg, domain.MetricaIACusto, codex...), "sem custo, sem série")
+
+	require.Equal(t, 1.0, serie(t, reg, domain.MetricaIAExecucoes,
+		domain.RotuloCLI, "claude", domain.RotuloEtapa, domain.EtapaImplementacao, domain.RotuloStatus, domain.StatusConcluido))
+	require.Equal(t, 1.0, serie(t, reg, domain.MetricaIAExecucoes,
+		domain.RotuloCLI, "codex", domain.RotuloEtapa, domain.EtapaRevisao, domain.RotuloStatus, domain.StatusConcluido))
+	require.Equal(t, 90.0, serie(t, reg, domain.MetricaIADuracao+"_sum", domain.RotuloCLI, "claude", domain.RotuloEtapa, domain.EtapaImplementacao))
+	require.NotContains(t, reg.Texto(), `projeto=`)
+}
+
+// Falha da CLI: a execução conta com status erro, sem tokens, e a story segue para a decisão humana.
+func TestMetricasFalhaDaCLI(t *testing.T) {
+	env, reg := ambienteComMetricas(t)
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillBuildAuto)).
+		Return(domain.ResultadoSkill{}, temporal.NewNonRetryableApplicationError("sem login", domain.ErroCLIAusente, nil)).Once()
+	decidir(env, time.Hour, domain.Decisao{Acao: domain.AcaoDevolver})
+
+	env.ExecuteWorkflow(domain.WorkflowStory, entradaStory())
+	require.NoError(t, env.GetWorkflowError())
+
+	require.Equal(t, 1.0, serie(t, reg, domain.MetricaIAExecucoes,
+		domain.RotuloCLI, "claude", domain.RotuloEtapa, domain.EtapaImplementacao, domain.RotuloStatus, domain.StatusExecucaoErro))
+	require.Equal(t, -1.0, serie(t, reg, domain.MetricaIATokens))
+	require.Equal(t, -1.0, serie(t, reg, domain.MetricaIADuracao+"_count"))
+	require.NotContains(t, reg.Texto(), "sem login")
+}
+
+// Resultado reaproveitado (a CLI não rodou nesta tentativa) não conta execução nem duração.
+func TestMetricasResultadoReaproveitadoNaoConta(t *testing.T) {
+	env, reg := ambienteComMetricas(t)
+	impl, rev := feito, aprovada
+	impl.Reaproveitado, rev.Reaproveitado = true, true
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillBuildAuto)).Return(impl, nil).Once()
+	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(verde, nil).Once()
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillCodeReview)).Return(rev, nil).Once()
+	env.ExecuteWorkflow(domain.WorkflowStory, entradaStory())
+	require.NoError(t, env.GetWorkflowError())
+	require.NotContains(t, reg.Texto(), domain.MetricaIAExecucoes)
+	require.NotContains(t, reg.Texto(), domain.MetricaIADuracao)
+}
+
+// O planejamento também emite chronos_ia_*, com a etapa do passo.
+func TestMetricasConsumoIAPlanejamento(t *testing.T) {
+	env, reg := ambienteComMetricas(t)
+	passos := []domain.PassoPlanejamento{{Etapa: domain.EtapaAnalise, Skill: "bmad-product-brief", SemAprovacao: true}}
+	r := domain.ResultadoSkill{Status: domain.StatusConcluido, Resumo: "brief", CLI: "claude", DuracaoSegundos: 30,
+		Consumo: []domain.ConsumoIA{{Modelo: "claude-opus-5-5", TokensEntrada: 10, CustoUSD: 0.5}}}
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill("bmad-product-brief")).Return(r, nil).Once()
+	env.ExecuteWorkflow(domain.WorkflowPlanejamento, domain.EntradaPlanejamento{Contexto: contexto, Briefing: "loja", Passos: passos, Integracao: domain.IntegracaoMerge})
+	require.NoError(t, env.GetWorkflowError())
+	base := []string{domain.RotuloCLI, "claude", domain.RotuloEtapa, domain.EtapaAnalise}
+	require.Equal(t, 1.0, serie(t, reg, domain.MetricaIAExecucoes, append(base, domain.RotuloStatus, domain.StatusConcluido)...))
+	require.Equal(t, 10.0, serie(t, reg, domain.MetricaIATokens, append(base, domain.RotuloTipo, domain.TipoTokenEntrada)...))
+	require.Equal(t, 500000.0, serie(t, reg, domain.MetricaIACusto, base...))
+}

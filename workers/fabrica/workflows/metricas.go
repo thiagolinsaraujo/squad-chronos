@@ -1,7 +1,10 @@
 package workflows
 
 import (
+	"math"
 	"time"
+
+	"go.temporal.io/sdk/temporal"
 
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/workflow"
@@ -88,5 +91,45 @@ func (x *execucao) medirAchados(achados []domain.Achado) {
 	for _, a := range achados {
 		m.WithTags(map[string]string{domain.RotuloCategoria: domain.CategoriaDeAchado(a.Categoria)}).
 			Counter(domain.MetricaRevisaoAchados).Inc(1)
+	}
+}
+
+// medirIA registra uma chamada a ExecutarSkill: execução por status, duração, tokens e custo por modelo.
+// `cli` vem da fila e `etapa` é a etapa do workflow no momento da chamada. Cancelamento não conta.
+func (x *execucao) medirIA(fila string, r domain.ResultadoSkill, err error) {
+	if err != nil && temporal.IsCanceledError(err) {
+		return
+	}
+	m := workflow.GetMetricsHandler(x.ctx).WithTags(map[string]string{
+		domain.RotuloCLI: cli(fila), domain.RotuloEtapa: x.estado.Etapa,
+	})
+	if err != nil {
+		m.WithTags(map[string]string{domain.RotuloStatus: domain.StatusExecucaoErro}).Counter(domain.MetricaIAExecucoes).Inc(1)
+		return
+	}
+	if r.Reaproveitado {
+		// Resultado de uma tentativa anterior: a CLI não rodou agora (sem duração nem consumo).
+		return
+	}
+	m.WithTags(map[string]string{domain.RotuloStatus: domain.StatusDeExecucao(r.Status)}).Counter(domain.MetricaIAExecucoes).Inc(1)
+	m.Timer(domain.MetricaIADuracao).Record(time.Duration(r.DuracaoSegundos) * time.Second)
+	for _, c := range r.Consumo {
+		mm := m.WithTags(map[string]string{domain.RotuloModelo: domain.ModeloDeRotulo(c.Modelo)})
+		for _, t := range []struct {
+			tipo string
+			n    int64
+		}{
+			{domain.TipoTokenEntrada, c.TokensEntrada},
+			{domain.TipoTokenSaida, c.TokensSaida},
+			{domain.TipoTokenCacheLeitura, c.TokensCacheLeitura},
+			{domain.TipoTokenCacheEscrita, c.TokensCacheEscrita},
+		} {
+			if t.n > 0 {
+				mm.WithTags(map[string]string{domain.RotuloTipo: t.tipo}).Counter(domain.MetricaIATokens).Inc(t.n)
+			}
+		}
+		if micro := int64(math.Round(c.CustoUSD * 1e6)); micro > 0 {
+			mm.Counter(domain.MetricaIACusto).Inc(micro)
+		}
 	}
 }

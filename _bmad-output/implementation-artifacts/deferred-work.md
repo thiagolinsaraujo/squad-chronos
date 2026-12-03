@@ -63,3 +63,11 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-metricas-3-fabrica.md`
   summary: O lead time e as transições do SprintWorkflow reiniciam a cada continue-as-new.
   evidence: WorkflowStartTime e o estado reiniciam na nova execução. Corrigir exige levar o início da sprint na entrada do continue-as-new (muda o payload, que é contrato). Por enquanto está documentado como limite em docs/fabrica/arquitetura.md.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-metricas-4-tokens-custo.md`
+  summary: Tokens e custo das tentativas da CLI que falham antes da última não são contados.
+  evidence: ExecutarSkill devolve FalhaDaCLI (retentável) antes de ler o consumo, e um erro do Rodar também volta sem ele. Corrigir exige levar o consumo nos detalhes do ApplicationError e o medirIA ler esses detalhes. Limite documentado em docs/fabrica/arquitetura.md.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-metricas-4-tokens-custo.md`
+  summary: Nenhum teste cancela a story durante ExecutarSkill para provar que o cancelamento não conta como erro.
+  evidence: A proteção é uma linha (temporal.IsCanceledError) e está documentada; testar cancelamento no meio da activity no testsuite é trabalhoso.

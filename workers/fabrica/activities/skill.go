@@ -33,6 +33,7 @@ func (a *Atividades) ExecutarSkill(ctx context.Context, in domain.EntradaSkill) 
 	}
 	arquivo := arquivoResultado(ctx, in)
 	if r, ok := a.lerArquivoResultado(in, arquivo); ok {
+		r.Reaproveitado = true // sem duração nem consumo: o workflow não conta como execução
 		return r, nil
 	}
 
@@ -78,6 +79,8 @@ func (a *Atividades) ExecutarSkill(ctx context.Context, in domain.EntradaSkill) 
 	r.CLI, r.CodigoSaida = a.CLI, saida.Codigo
 	r.DuracaoSegundos = int(saida.Duracao.Seconds())
 	r.FimDaSaida = domain.Cauda(saida.Saida, 3000)
+	// Só a execução que rodou a CLI tem consumo; a retentativa que reaproveita o arquivo fica sem.
+	r.Consumo, r.Turnos = adapters.LerConsumo(a.CLI, saida.Saida)
 	return r, nil
 }
 
