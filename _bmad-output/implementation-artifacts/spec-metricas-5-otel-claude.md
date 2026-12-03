@@ -2,7 +2,7 @@
 title: 'Métricas do painel 5/6: OpenTelemetry do Claude Code'
 type: 'feature'
 created: '2026-12-02'
-status: 'draft'
+status: 'done'
 route: 'dispatch'
 review_loop_iteration: 0
 context: []
@@ -18,12 +18,9 @@ context: []
 
 </frozen-after-approval>
 
-## Open Questions
+## Decisão (2026-12-03)
 
-- **A telemetria manda dado pessoal em cada ponto.** Conferido em 2026-12-02 com o Claude Code 2.1.335 e um Prometheus v3.15.1 de teste, já apagado. Com `OTEL_METRICS_INCLUDE_ACCOUNT_UUID=false`, as séries ainda chegam com os rótulos `user_email`, `organization_id`, `user_id` (hash), `anthropic_plan` e `terminal_type`. O receptor OTLP do Prometheus não aplica relabel a atributos de ponto. Opções:
-  - **(A) Não ligar.** A 4/6 já mede tokens, custo, duração e execuções por CLI, modelo e etapa, sem dado pessoal. Perdem-se tempo ativo, sessões, linhas, commits e PRs.
-  - **(B) Proxy OTLP no worker.** O worker recebe o OTLP do Claude Code, remove os rótulos pessoais e repassa as métricas ao próprio `/metrics`. Sem dependência nova, isso exige decodificar protobuf à mão, uma peça grande e com risco. Com dependência, entram o SDK e o collector do OpenTelemetry no `go.mod`.
-  - **(C) OpenTelemetry Collector no compose.** Um serviço novo com o processador `attributes/delete` antes do Prometheus. É mais infraestrutura para instalar e operar, mas não toca o worker.
+O responsável do projeto escolheu **não ligar** a telemetria OpenTelemetry do Claude Code. Os pontos chegam com `user_email`, `organization_id` e `user_id`, mesmo com `OTEL_METRICS_INCLUDE_ACCOUNT_UUID=false`, e o receptor OTLP do Prometheus não filtra atributos de ponto. Tokens, custo, duração e execuções por CLI, modelo e etapa já vêm da 4/6, sem dado pessoal. Ficam de fora tempo ativo, sessões, linhas, commits e PRs. Se voltar a ser preciso, as opções são um Collector com `attributes/delete` ou um proxy no worker.
 
 ## Implementation Notes
 
