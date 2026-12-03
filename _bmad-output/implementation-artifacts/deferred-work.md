@@ -71,3 +71,7 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-metricas-4-tokens-custo.md`
   summary: Nenhum teste cancela a story durante ExecutarSkill para provar que o cancelamento não conta como erro.
   evidence: A proteção é uma linha (temporal.IsCanceledError) e está documentada; testar cancelamento no meio da activity no testsuite é trabalhoso.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-metricas-6-abas-painel.md`
+  summary: O selo das abas Saúde, IA e Qualidade só atualiza com a aba aberta; e o JS do painel não tem testes que o executem.
+  evidence: carregarMetricas só roda para a vista ativa; o repositório não tem runner de JS (o node local está quebrado).

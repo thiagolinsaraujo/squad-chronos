@@ -1,6 +1,7 @@
-// Painel da squad (ADR 0005). Três vistas sobre os mesmos dados locais:
-//   Quadro: colunas por etapa (search attribute Etapa), Fluxo: indicadores calculados das execuções,
-//   Saúde: métricas do servidor Temporal e dos workers (SDK) lidas do Prometheus por /api/metricas (substitui o Grafana).
+// Painel da squad (ADR 0005). Cinco vistas sobre os dados locais:
+//   Quadro: colunas por etapa (search attribute Etapa), Fluxo: indicadores calculados das execuções e métricas da fábrica,
+//   Saúde: métricas do servidor Temporal e dos workers (SDK), IA e Qualidade: métricas chronos_* da fábrica.
+//   Tudo o que é métrica vem do Prometheus por /api/metricas?grupo= (substitui o Grafana); o navegador nunca fala com o Prometheus.
 // Sem bibliotecas: SVG e CSS. Todo texto vem de cfg.textos (catálogos em comum/i18n/locales).
 (() => {
   'use strict';
@@ -20,15 +21,19 @@
   const nf2 = new Intl.NumberFormat(cfg.idioma, { maximumFractionDigits: 2 });
   const nfc = new Intl.NumberFormat(cfg.idioma, { notation: 'compact', maximumFractionDigits: 1 });
   const pct = new Intl.NumberFormat(cfg.idioma, { style: 'percent', maximumFractionDigits: 0 });
+  const usd = [2, 4].map(d => new Intl.NumberFormat(cfg.idioma, { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: d }));
+  const usdc = new Intl.NumberFormat(cfg.idioma, { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1 });
   const rtf = new Intl.RelativeTimeFormat(cfg.idioma, { numeric: 'auto' });
   function fmt(v, u) {
     if (v == null || !Number.isFinite(v)) return '—';
     if (u === 's') return v < 1 ? nf1.format(v * 1000 < 10 ? v * 1000 : Math.round(v * 1000)) + ' ms' : nf2.format(v) + ' s';
     if (u === 'rps') return (Math.abs(v) >= 1000 ? nfc.format(v) : (Math.abs(v) < 10 ? nf2 : nf1).format(v)) + '/s';
+    if (u === 'usd') return Math.abs(v) >= 10000 ? usdc.format(v) : usd[v !== 0 && Math.abs(v) < 0.01 ? 1 : 0].format(v);
+    if (u === 'pct') return pct.format(v);
     if (u === 'B') { const k = ['B', 'KB', 'MB', 'GB']; let i = 0, x = v; while (Math.abs(x) >= 1024 && i < k.length - 1) { x /= 1024; i++; } return nf1.format(x) + ' ' + k[i]; }
     return Math.abs(v) >= 10000 ? nfc.format(v) : nf1.format(v);
   }
-  const partes = (v, u) => { const s = fmt(v, u); const m = s.match(/^(.*?)\s?(ms|s|\/s|B|KB|MB|GB)$/); return m ? [m[1], m[2]] : [s, '']; };
+  const partes = (v, u) => { const s = fmt(v, u); const m = s.match(/^(.*?)\s?(ms|s|\/s|B|KB|MB|GB|%)$/); return m ? [m[1], m[2]] : [s, '']; };
   function desde(d) {
     const s = (new Date(d) - Date.now()) / 1000, abs = Math.abs(s);
     if (abs < 60) return rtf.format(Math.round(s), 'second');
@@ -50,7 +55,7 @@
   const CORES_FIXAS = {
     s_completed: '--bom', s_failed: '--critico', s_timed_out: '--serio', s_terminated: '--atencao', s_canceled: '--neutro',
     outras: '--c-outras', s_backlog: '--c1', s_p95: '--c1', s_erros: '--c1', f_concluidas: '--c1',
-    s_sem_worker: '--c1', s_timeouts: '--c1', s_p99: '--c1',
+    s_sem_worker: '--c1', s_timeouts: '--c1', s_p99: '--c1', s_verde: '--bom', s_vermelho: '--critico',
   };
   const ORDEM_FIXA = ['s_completed', 's_failed', 's_timed_out', 's_terminated', 's_canceled'];
   const slots = new Map(); // por gráfico: chave → slot categórico, estável entre atualizações
@@ -62,7 +67,9 @@
     const n = m.get(chave);
     return n ? `var(--c${n})` : 'var(--c-outras)';
   }
-  const nomeSerie = s => s.outras ? t('outras') : (s.nome || t(s.chave));
+  // Códigos fabrica.motivo.* nos rótulos (ex.: o motivo de uma pendência) aparecem traduzidos.
+  const traduzirRotulo = v => cfg.motivos?.[v] ?? v;
+  const nomeSerie = s => s.outras ? t('outras') : s.nome ? s.nome.split(' · ').map(traduzirRotulo).join(' · ') : t(s.chave);
 
   // ───────── Tooltip único ─────────
   const dica = $('dica');
@@ -250,6 +257,7 @@
       return Math.abs(this.tempos[lo] - tm) <= Math.abs(this.tempos[hi] - tm) ? lo : hi;
     }
     mira(idx, comPontos) {
+      if (!this.camadaMira) return; // gráfico de uma vista que ainda não foi desenhada
       this.camadaMira.replaceChildren();
       if (idx < 0 || !this.tempos?.[idx]) return;
       const tm = this.tempos[idx], xx = Math.round(this.x(tm)) + .5;
@@ -389,6 +397,7 @@
     const topo = el('div', 'card-topo'), txt = el('div');
     txt.append(el('h3', '', titulo)); if (desc) txt.append(el('p', '', desc));
     const acoes = el('div', 'card-acoes');
+    const selo = el('span', 'chip demo', t('dados_exemplo')); selo.hidden = true;
     const exp = botao('icone', t('expandir'), 'expandir', () => {
       const cheio = c.classList.toggle('cheio');
       exp.replaceChildren(icone(cheio ? 'recolher' : 'expandir'));
@@ -396,7 +405,7 @@
       guardar(sessao, 'cheio.' + id, cheio ? '1' : '0');
       if (cheio && !reduzido) c.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
-    acoes.append(exp);
+    acoes.append(selo, exp);
     topo.append(txt, acoes);
     const corpo = el('div', 'card-corpo');
     const erro = el('div', 'card-erro'); erro.hidden = true;
@@ -408,7 +417,8 @@
       det.addEventListener('toggle', () => { if (det.open) wrap.replaceChildren(tabela()); });
     }
     if (recuperar(sessao, 'cheio.' + id, '0') === '1') { c.classList.add('cheio'); exp.replaceChildren(icone('recolher')); }
-    return { c, corpo, erro, renovarTabela: () => { if (det?.open) wrap.replaceChildren(tabela()); } };
+    return { c, corpo, erro, renovarTabela: () => { if (det?.open) wrap.replaceChildren(tabela()); },
+      marcarDemo: demo => { selo.hidden = !demo; c.classList.toggle('demo', demo); } };
   }
 
   // Barras horizontais em CSS: um segmento por parte, rótulo à esquerda e total à direita.
@@ -469,7 +479,7 @@
     filtros: { squad: recuperar(sessao, 'squad', cfg.squad || ''), pais: recuperar(sessao, 'pais', ''), projeto: recuperar(sessao, 'projeto', ''), busca: '' },
     demo: recuperar(sessao, 'demo', '1') === '1',
     vista: 'quadro',
-    saude: { preset: recuperar(sessao, 'preset', '3600'), zoom: null, resp: null },
+    saude: { preset: recuperar(sessao, 'preset', '3600'), zoom: null }, // período das vistas de métricas
     intervalo: +recuperar(local, 'auto', '10000'),
     tema: recuperar(local, 'tema', 'auto'),
   };
@@ -479,7 +489,9 @@
   document.title = t('titulo');
   $('titulo').textContent = t('titulo');
   $('pular').textContent = t('pular');
-  const VISTAS = [['quadro', 'aba_quadro'], ['fluxo', 'aba_fluxo'], ['saude', 'aba_saude']];
+  const VISTAS = [['quadro', 'aba_quadro'], ['fluxo', 'aba_fluxo'], ['saude', 'aba_saude'], ['ia', 'aba_ia'], ['qualidade', 'aba_qualidade']];
+  // Os filtros de squad, país e projeto só valem para as execuções (Quadro e a parte de cima do Fluxo).
+  const comFiltros = v => v === 'quadro' || v === 'fluxo';
   const abas = {};
   VISTAS.forEach(([id, k], i) => {
     const b = el('button', 'aba'); b.type = 'button'; b.id = 'aba-' + id; b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'v-' + id);
@@ -517,7 +529,7 @@
     const d = $('atalhos'); d.replaceChildren();
     d.append(el('h2', '', t('atalhos')));
     const dl = el('dl');
-    const linhas = [['1 · 2 · 3', t('aba_quadro') + ' · ' + t('aba_fluxo') + ' · ' + t('aba_saude')], ['R', t('atualizar_agora')], ['T', t('tema')], ['/', t('filtro_busca')], ['Esc', t('redefinir_zoom')], ['?', t('atalhos')]];
+    const linhas = [[VISTAS.map((_, i) => i + 1).join(' · '), VISTAS.map(([, k]) => t(k)).join(' · ')], ['R', t('atualizar_agora')], ['T', t('tema')], ['/', t('filtro_busca')], ['Esc', t('redefinir_zoom')], ['?', t('atalhos')]];
     linhas.forEach(([k, v]) => { const dt = el('dt'); dt.append(el('kbd', '', k)); dl.append(dt, el('dd', '', v)); });
     d.append(dl, el('p', 'nota', t('atalhos_texto')));
     const f = botao('', t('fechar'), null, () => d.close()); f.style.marginTop = '14px'; d.append(f);
@@ -685,91 +697,125 @@
     }
   }
 
-  // ───────── Vista Saúde (Prometheus) ─────────
+  // ───────── Vistas de métricas (Prometheus): Saúde, IA, Qualidade e a seção da fábrica no Fluxo ─────────
   const PRESETS = [[900, '15 min'], [3600, '1 h'], [21600, '6 h'], [86400, '24 h'], [604800, '7 d']];
   const STATS = [['concluidos', 'm_concluidos'], ['falhas', 'm_falhas'], ['backlog', 'm_backlog'], ['latencia', 'm_latencia'], ['erros', 'm_erros'], ['sem_worker', 'm_sem_worker'], ['timeouts', 'm_timeouts']];
   const SERIES = ['resultados', 'continue_as_new', 'duracao_workflow', 'backlog_fila', 'espera_fila', 'entregas_fila', 'polls_vazios', 'timeouts_atividade', 'requisicoes', 'latencia_op', 'erros_tipo', 'persistencia', 'historico', 'historico_eventos'];
   // Seção Workers: métricas do SDK que o chronos-worker expõe em /metrics (job chronos-worker no Prometheus).
   const STATS_W = [['w_workers', 'm_w_workers'], ['w_falhas', 'm_w_falhas']];
   const SERIES_W = ['w_duracao_activity', 'w_falhas_activity', 'w_vagas', 'w_pollers'];
-  const ALERTA = { falhas: 'critico', sem_worker: 'serio', timeouts: 'serio', w_falhas: 'serio' };
-  const saude = { cards: {}, graficos: {} };
-  function montarSaude() {
-    const barra = $('periodo'); barra.replaceChildren();
+  // Métricas da fábrica (chronos_*): seção do Fluxo e abas IA e Qualidade.
+  const STATS_F = [['fl_lead', 'm_fl_lead'], ['fl_espera', 'm_fl_espera'], ['fl_pendencias', 'm_fl_pendencias'], ['fl_decisoes', 'm_fl_decisoes']];
+  const SERIES_F = ['fl_lead_workflow', 'fl_etapa_duracao', 'fl_espera_motivo', 'fl_pendencias_motivo', 'fl_encerramentos'];
+  const STATS_IA = [['ia_custo', 'm_ia_custo'], ['ia_tokens', 'm_ia_tokens'], ['ia_execucoes', 'm_ia_execucoes'], ['ia_erros', 'm_ia_erros']];
+  const SERIES_IA = ['ia_custo_modelo', 'ia_custo_etapa', 'ia_tokens_tipo', 'ia_tokens_cli', 'ia_execucoes_status', 'ia_duracao'];
+  const STATS_Q = [['q_primeira_verde', 'm_q_primeira_verde'], ['q_gates_falhos', 'm_q_gates_falhos'], ['q_achados', 'm_q_achados'], ['q_iteracoes', 'm_q_iteracoes']];
+  const SERIES_Q = ['q_gates', 'q_gates_componente', 'q_achados_categoria', 'q_primeira_passada'];
+  const ALERTA = { falhas: 'critico', sem_worker: 'serio', timeouts: 'serio', w_falhas: 'serio', ia_erros: 'critico', q_gates_falhos: 'serio' };
+  // Cada vista pede só os seus grupos em /api/metricas. `fabrica`: métricas chronos_*, que têm exemplos no modo demo.
+  const METRICAS = {
+    saude: { grupo: 'saude,workers', erro: 'saude-erro', vazio: 'saude-vazio', desligado: 'm_desligado_texto', selo: true,
+      stats: [['saude-stats', STATS], ['saude-stats-workers', STATS_W]], grades: [['saude-grade', SERIES], ['saude-grade-workers', SERIES_W]],
+      ocultar: ['saude-grade', 'saude-stats', 'saude-secao-workers', 'saude-stats-workers', 'saude-grade-workers'],
+      montar: () => $('saude-secao-workers').replaceChildren(el('h2', '', t('w_secao')), el('p', 'nota', t('w_secao_desc'))) },
+    fluxo: { grupo: 'fluxo', erro: 'fluxo-erro-m', vazio: 'fluxo-vazio-m', desligado: 'm_desligado_fabrica', fabrica: true,
+      stats: [['fluxo-stats', STATS_F]], grades: [['fluxo-grade-m', SERIES_F]], ocultar: ['fluxo-stats', 'fluxo-grade-m'],
+      montar: () => $('fluxo-secao').replaceChildren(el('h2', '', t('fl_secao')), el('p', 'nota', t('fl_secao_desc'))) },
+    ia: { grupo: 'ia', erro: 'ia-erro', vazio: 'ia-vazio', desligado: 'm_desligado_fabrica', fabrica: true, selo: true,
+      stats: [['ia-stats', STATS_IA]], grades: [['ia-grade', SERIES_IA]], ocultar: ['ia-stats', 'ia-grade'],
+      montar: () => { $('ia-intro').textContent = t('ia_secao_desc'); } },
+    qualidade: { grupo: 'qualidade', erro: 'qualidade-erro', vazio: 'qualidade-vazio', desligado: 'm_desligado_fabrica', fabrica: true, selo: true,
+      stats: [['qualidade-stats', STATS_Q]], grades: [['qualidade-grade', SERIES_Q]], ocultar: ['qualidade-stats', 'qualidade-grade'],
+      montar: () => { $('qualidade-intro').textContent = t('q_secao_desc'); } },
+  };
+  const vm = {}; // por vista: cartões, gráficos, última resposta e contador de pedidos
+  const periodo = {};
+  // A barra de período é uma só, compartilhada pelas vistas de métricas; vai para a vista ativa.
+  function montarPeriodo() {
+    const barra = el('div', 'barra-periodo'); barra.id = 'periodo';
     const seg = el('div', 'segmentos'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', t('periodo'));
     PRESETS.forEach(([s, n]) => {
       const b = el('button', '', n); b.type = 'button'; b.dataset.s = s;
       b.addEventListener('click', () => { estado.saude.preset = String(s); estado.saude.zoom = null; guardar(sessao, 'preset', String(s)); carregarMetricas(); });
       seg.append(b);
     });
-    saude.faixa = el('span', 'faixa');
-    saude.reset = botao('', t('redefinir_zoom') + ' (Esc)', null, () => { estado.saude.zoom = null; carregarMetricas(); }); saude.reset.hidden = true;
-    barra.append(seg, saude.faixa, saude.reset, el('span', 'dica-zoom', t('zoom_dica')));
-    saude.seg = seg;
-    const novoCartao = (g, id) => {
-      const c = cartao(id, t('p_' + id), t('p_' + id + '_desc'), { tabela: () => saude.graficos[id]?.dados ? tabelaSeries(saude.graficos[id].dados, saude.graficos[id].unidade) : el('p', 'nota', t('sem_dados')) });
-      saude.cards[id] = c; g.append(c.c);
-    };
-    SERIES.forEach(id => novoCartao($('saude-grade'), id));
-    $('saude-secao-workers').replaceChildren(el('h2', '', t('w_secao')), el('p', 'nota', t('w_secao_desc')));
-    SERIES_W.forEach(id => novoCartao($('saude-grade-workers'), id));
+    periodo.faixa = el('span', 'faixa');
+    periodo.reset = botao('', t('redefinir_zoom') + ' (Esc)', null, () => { estado.saude.zoom = null; carregarMetricas(); }); periodo.reset.hidden = true;
+    barra.append(seg, periodo.faixa, periodo.reset, el('span', 'dica-zoom', t('zoom_dica')));
+    Object.assign(periodo, { barra, seg });
   }
-  function rotuloFaixa() {
+  function montarMetricas(v) {
+    const m = METRICAS[v], s = { cards: {}, graficos: {}, resp: null, pedido: 0 };
+    vm[v] = s;
+    m.montar?.();
+    m.grades.forEach(([grade, lista]) => lista.forEach(id => {
+      const c = cartao(id, t('p_' + id), t('p_' + id + '_desc'), { tabela: () => s.graficos[id]?.dados ? tabelaSeries(s.graficos[id].dados, s.graficos[id].unidade) : el('p', 'nota', t('sem_dados')) });
+      s.cards[id] = c; $(grade).append(c.c);
+    }));
+  }
+  function rotuloFaixa(resp) {
     const z = estado.saude.zoom;
-    saude.seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(!z && b.dataset.s === estado.saude.preset)));
-    saude.reset.hidden = !z;
-    const resp = estado.saude.resp;
-    if (!resp?.inicio) { saude.faixa.textContent = ''; return; }
+    periodo.seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(!z && b.dataset.s === estado.saude.preset)));
+    periodo.reset.hidden = !z;
+    if (!resp?.inicio) { periodo.faixa.textContent = ''; return; }
     const f = new Intl.DateTimeFormat(cfg.idioma, { dateStyle: 'short', timeStyle: 'short' });
-    saude.faixa.textContent = (z ? t('personalizado') + ': ' : '') + f.formatRange(resp.inicio * 1000, resp.fim * 1000);
+    periodo.faixa.textContent = (z ? t('personalizado') + ': ' : '') + f.formatRange(resp.inicio * 1000, resp.fim * 1000);
   }
-  let pedidoMetricas = 0;
-  async function carregarMetricas() {
-    if (!saude.seg) montarSaude();
-    if (!cfg.metricas) {
-      const v = $('saude-vazio'); v.replaceChildren(el('h2', '', t('m_desligado_titulo')), el('p', '', t('m_desligado_texto')));
-      const p = el('p'); p.append(el('code', '', 'chronos install --observabilidade=true')); v.append(p);
-      v.hidden = false;
-      ['periodo', 'saude-grade', 'saude-stats', 'saude-secao-workers', 'saude-stats-workers', 'saude-grade-workers'].forEach(id => { $(id).hidden = true; });
+  async function carregarMetricas(v = estado.vista) {
+    const m = METRICAS[v]; if (!m) return;
+    if (!periodo.barra) montarPeriodo();
+    if (!vm[v]) montarMetricas(v);
+    const s = vm[v], host = $('v-' + v).querySelector('.host-periodo');
+    if (!cfg.metricas && !(cfg.demo && m.fabrica)) {
+      const caixa = $(m.vazio); caixa.replaceChildren(el('h2', '', t('m_desligado_titulo')), el('p', '', t(m.desligado)));
+      const p = el('p'); p.append(el('code', '', 'chronos install --observabilidade=true')); caixa.append(p);
+      caixa.hidden = false; host.hidden = true;
+      m.ocultar.forEach(id => { $(id).hidden = true; });
       return;
     }
+    if (periodo.barra.parentNode !== host) host.append(periodo.barra);
     const agora = Math.floor(Date.now() / 1000), z = estado.saude.zoom;
     const fim = z ? z[1] : agora, inicio = z ? z[0] : agora - +estado.saude.preset;
-    const n = ++pedidoMetricas;
-    Object.values(saude.cards).forEach(c => c.c.classList.add('carregando'));
+    const n = ++s.pedido;
+    rotuloFaixa(s.resp);
+    Object.values(s.cards).forEach(c => c.c.classList.add('carregando'));
     btnAtualizar.classList.add('girando');
     let resp;
     try {
-      const r = await fetch(`/api/metricas?inicio=${inicio}&fim=${fim}`, { cache: 'no-store' });
+      const r = await fetch(`/api/metricas?grupo=${encodeURIComponent(m.grupo)}&inicio=${inicio}&fim=${fim}`, { cache: 'no-store' });
       resp = await r.json();
     } catch (err) { resp = { erro: err.message, paineis: [] }; }
-    if (n !== pedidoMetricas) return;
-    btnAtualizar.classList.remove('girando');
-    Object.values(saude.cards).forEach(c => c.c.classList.remove('carregando'));
-    const caixa = $('saude-erro');
+    if (n !== s.pedido) return;
+    if (estado.vista === v) btnAtualizar.classList.remove('girando'); // um pedido antigo de outra aba não para o giro da atual
+    Object.values(s.cards).forEach(c => c.c.classList.remove('carregando'));
+    const caixa = $(m.erro);
     if (resp.erro) { caixa.textContent = t('m_erro') + ' ' + resp.erro; caixa.hidden = false; } else caixa.hidden = true;
-    estado.saude.resp = resp; rotuloFaixa();
+    s.resp = resp; if (estado.vista === v) rotuloFaixa(resp);
     const por = Object.fromEntries((resp.paineis || []).map(p => [p.id, p]));
-    [['saude-stats', STATS], ['saude-stats-workers', STATS_W]].forEach(([caixa, lista]) => {
-      const st = $(caixa); st.replaceChildren();
+    m.stats.forEach(([caixaStats, lista]) => {
+      const st = $(caixaStats); st.replaceChildren();
       lista.forEach(([id, k]) => {
         const p = por[id]; if (!p) return;
-        const [v, u] = partes(p.valor, p.unidade);
+        const [val, u] = partes(p.valor, p.unidade);
         // w_workers acende ao contrário: zero alvos coletados deixa toda a seção Workers vazia.
         const ruim = id === 'w_workers' ? (p.valor === 0 ? 'serio' : '') : (ALERTA[id] && p.valor > 0 ? ALERTA[id] : '');
-        st.append(tile(t(k), v, u, { cls: ruim, estado: ruim ? `var(--${ruim})` : '', spark: p.series?.[0]?.pontos }));
+        st.append(tile(t(k), val, u, { cls: [ruim, p.demo ? 'demo' : ''].filter(Boolean).join(' '), estado: ruim ? `var(--${ruim})` : '', nota: p.demo ? t('dados_exemplo') : '', spark: p.series?.[0]?.pontos }));
       });
     });
-    [...SERIES, ...SERIES_W].forEach(id => {
-      const p = por[id], c = saude.cards[id]; if (!p) return;
-      if (!saude.graficos[id]) saude.graficos[id] = new GraficoTempo(c.corpo, { id, unidade: p.unidade, forma: p.forma, titulo: t('p_' + id), zoom: true, sincronizar: true, aoZoom: (a, b) => { estado.saude.zoom = [a, b]; carregarMetricas(); } });
+    m.grades.forEach(([, lista]) => lista.forEach(id => {
+      const p = por[id], c = s.cards[id]; if (!p) return;
+      if (!s.graficos[id]) s.graficos[id] = new GraficoTempo(c.corpo, { id, unidade: p.unidade, forma: p.forma, titulo: t('p_' + id), zoom: true, sincronizar: true, aoZoom: (a, b) => { estado.saude.zoom = [a, b]; carregarMetricas(); } });
       c.erro.hidden = !p.erro || !!resp.erro; c.erro.textContent = p.erro || '';
-      saude.graficos[id].atualizar({ inicio: resp.inicio, fim: resp.fim, passo: resp.passo, series: p.series || [] });
+      c.marcarDemo(!!p.demo);
+      s.graficos[id].atualizar({ inicio: resp.inicio, fim: resp.fim, passo: resp.passo, series: p.series || [] });
       c.renovarTabela();
-    });
-    // O selo da aba soma tudo o que acende alerta (falhas, tarefas sem worker, timeouts), para ser visto das outras abas.
-    const falhasN = Object.keys(ALERTA).reduce((s, id) => s + (por[id]?.valor || 0), 0);
-    const nS = abas.saude.querySelector('.n'); nS.textContent = falhasN > 0 ? fmt(falhasN, 'n') : ''; nS.hidden = !(falhasN > 0); nS.classList.toggle('alerta-n', falhasN > 0);
+    }));
+    // O selo da aba soma tudo o que acende alerta (falhas, tarefas sem worker, timeouts, erros de IA), para ser visto das outras abas.
+    // Dados de exemplo não acendem o selo.
+    if (m.selo) {
+      const falhasN = Object.keys(ALERTA).reduce((acc, id) => acc + (por[id] && !por[id].demo ? por[id].valor || 0 : 0), 0);
+      const nS = abas[v].querySelector('.n'); nS.textContent = falhasN > 0 ? fmt(falhasN, 'n') : ''; nS.hidden = !(falhasN > 0); nS.classList.toggle('alerta-n', falhasN > 0);
+    }
   }
 
   // ───────── Navegação entre vistas ─────────
@@ -778,12 +824,12 @@
     const trocar = () => {
       estado.vista = v;
       VISTAS.forEach(([id]) => { $('v-' + id).hidden = id !== v; abas[id].setAttribute('aria-selected', String(id === v)); abas[id].tabIndex = id === v ? 0 : -1; });
-      filtros.hidden = v === 'saude'; $('erro').hidden = v === 'saude' || !estado.erro;
+      filtros.hidden = !comFiltros(v); $('erro').hidden = !comFiltros(v) || !estado.erro;
       if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
       if (v === 'fluxo') desenharFluxo(visiveis());
     };
     if (!semTransicao && !reduzido && document.startViewTransition && estado.vista !== v) document.startViewTransition(trocar); else trocar();
-    if (v === 'saude') carregarMetricas();
+    if (METRICAS[v]) carregarMetricas(v);
   }
   addEventListener('hashchange', () => irPara(location.hash.slice(1)));
 
@@ -812,7 +858,7 @@
       if (d.erro) throw new Error(d.erro);
       estado.dados = d.execucoes || []; estado.ultimo = d.atualizado; estado.erro = false; caixa.hidden = true;
     } catch (err) {
-      estado.erro = true; caixa.textContent = t('erro') + ' ' + err.message; caixa.hidden = estado.vista === 'saude';
+      estado.erro = true; caixa.textContent = t('erro') + ' ' + err.message; caixa.hidden = !comFiltros(estado.vista);
     }
     cabecalho(); desenharDados();
   }
@@ -822,7 +868,7 @@
   async function atualizar(manual) {
     btnAtualizar.classList.add('girando');
     const tarefas = [carregarExecucoes()];
-    if (estado.vista === 'saude' && (manual || !estado.saude.zoom)) tarefas.push(carregarMetricas());
+    if (METRICAS[estado.vista] && (manual || !estado.saude.zoom)) tarefas.push(carregarMetricas(estado.vista));
     await Promise.all(tarefas);
     btnAtualizar.classList.remove('girando');
   }
@@ -840,11 +886,11 @@
     const alvo = ev.target;
     if (alvo.matches?.('input, select, textarea')) { if (ev.key === 'Escape') alvo.blur(); return; }
     const k = ev.key;
-    if (k === '1' || k === '2' || k === '3') irPara(VISTAS[+k - 1][0]);
+    if (/^[1-9]$/.test(k) && VISTAS[+k - 1]) irPara(VISTAS[+k - 1][0]);
     else if (k === 'r' || k === 'R') atualizar(true);
     else if (k === 't' || k === 'T') btnTema.click();
     else if (k === '?') abrirAtalhos();
-    else if (k === '/') { ev.preventDefault(); if (estado.vista === 'saude') irPara('quadro'); busca.focus(); }
+    else if (k === '/') { ev.preventDefault(); if (!comFiltros(estado.vista)) irPara('quadro'); busca.focus(); }
     else if (k === 'Escape' && estado.saude.zoom) { estado.saude.zoom = null; carregarMetricas(); }
     else return;
   });

@@ -113,6 +113,11 @@
   .secao { padding-top: 8px; border-top: 1px solid var(--borda) }
   .secao h2 { font-size: 16px }
   .secao p { margin: 4px 0 0 }
+  .host-periodo:empty { display: none }
+  .intro { max-width: 90ch; margin: 0 }
+  /* Dados de exemplo (chronos painel --demo): borda tracejada para não confundir com dado real. */
+  .card.demo, .tile.demo { border-style: dashed }
+  .card-acoes .chip.demo { align-self: center }
 }
 
 /* ───────────── Componentes ───────────── */

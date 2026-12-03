@@ -68,7 +68,7 @@ func cmdPainel(args []string) int {
 		Handler: (&painel.Servidor{
 			Cliente: cliente, URLUI: fmt.Sprintf("http://localhost:%d", cfg.PortaUI),
 			Prometheus: painel.NovoPrometheus(doctor.URLPrometheus(cfg)),
-			Squad:      cfg.Squad, Janela: *janela, Limite: 2000,
+			Squad:      cfg.Squad, Demo: *demo, Janela: *janela, Limite: 2000,
 		}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}

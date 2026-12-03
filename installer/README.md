@@ -10,8 +10,8 @@ Idiomas: português (`pt-BR`), espanhol latino-americano (`es-419`) e inglês (`
 chronos install            # pergunta idioma, squad, país, portas e ecossistemas; sobe o Temporal
 chronos guia               # guia pós-instalação: mostra e executa o próximo passo pendente
 chronos doctor [--json]    # verifica Docker, Temporal, UI, API HTTP, Prometheus, CLIs de IA, worker e ferramentas dos ecossistemas
-chronos painel [--abrir]   # painel em http://localhost:8234: Quadro, Fluxo e Saúde (métricas do Temporal)
-chronos painel --demo      # cria execuções de exemplo em todas as etapas (--limpar-demo remove)
+chronos painel [--abrir]   # painel em http://localhost:8234: Quadro, Fluxo, Saúde, IA e Qualidade (métricas do Temporal e da fábrica)
+chronos painel --demo      # cria execuções de exemplo em todas as etapas (--limpar-demo remove) e mostra exemplos nas métricas da fábrica sem dados
 chronos up | down | status | logs [serviço]
 chronos perfil detectar <repo> [--gravar]   # sugere o .chronos/projeto.yaml de um produto
 chronos perfil validar <repo>

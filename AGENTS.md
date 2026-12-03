@@ -39,7 +39,7 @@ A fábrica é agnóstica à stack do produto (ADR 0004). Não confunda a linguag
 
 - `make chronos`: compila o instalador em `bin/chronos` (ADR 0005); `make chronos-test` roda vet e testes
 - `bin/chronos install` → `bin/chronos guia`: instala e guia o ambiente local (ver `installer/README.md`)
-- `bin/chronos painel --abrir`: painel com as abas Quadro, Fluxo e Saúde (métricas do Temporal, lidas do Prometheus em 127.0.0.1:8235); `--demo` para dados de exemplo
+- `bin/chronos painel --abrir`: painel com as abas Quadro, Fluxo, Saúde, IA e Qualidade (métricas do Temporal e da fábrica, lidas do Prometheus em 127.0.0.1:8235); `--demo` para dados de exemplo
 - `make worker`: compila o worker da fábrica em `bin/chronos-worker`; `make worker-test` (unitários, workflows e replay), `make worker-lint` (`workflowcheck`), `make worker-integracao`; `make test` roda tudo
 - `bin/chronos-worker` + `bin/chronos fabrica onboarding|planejar|sprint|story|estado|decidir|pendentes`: roda e opera a fábrica (ver `workers/fabrica/README.md`, ADR 0006)
 - `make temporal-dev`: servidor local leve (precisa do CLI `temporal`)

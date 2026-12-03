@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"squad-chronos/comum/i18n"
@@ -35,6 +36,7 @@ type Servidor struct {
 	URLUI      string      // base da Temporal UI, ex.: http://localhost:8233
 	Prometheus *Prometheus // nil se a observabilidade estiver desligada (a aba Saúde explica como ligar)
 	Squad      string      // squad desta instalação, pré-selecionada no filtro
+	Demo       bool        // chronos painel --demo: painéis da fábrica sem dados mostram exemplos
 	Janela     time.Duration
 	Limite     int
 }
@@ -90,11 +92,25 @@ func (s *Servidor) pagina(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg, _ := json.Marshal(map[string]any{
 		"idioma": i18n.Atual(), "namespace": s.Cliente.Namespace, "urlUI": s.URLUI, "metricas": s.Prometheus != nil,
-		"squad": s.Squad, "etapas": etapas, "textos": textos,
+		"squad": s.Squad, "etapas": etapas, "textos": textos, "motivos": TextosMotivos(), "demo": s.Demo,
 	})
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:")
 	pagina.Execute(w, map[string]any{"Idioma": i18n.Atual(), "Titulo": i18n.T("painel.titulo"), "Config": string(cfg)})
+}
+
+// prefixoMotivo marca os códigos de motivo das pausas humanas (rótulo `motivo` das métricas chronos_*).
+const prefixoMotivo = "fabrica.motivo."
+
+// TextosMotivos traduz os códigos fabrica.motivo.* no idioma atual, para a página mostrar o rótulo `motivo` como texto.
+func TextosMotivos() map[string]string {
+	out := map[string]string{}
+	for _, k := range i18n.Chaves("en") {
+		if strings.HasPrefix(k, prefixoMotivo) {
+			out[k] = i18n.T(k)
+		}
+	}
+	return out
 }
 
 // chavesPagina são os textos que a página usa no navegador (prefixo "painel.").
@@ -125,6 +141,21 @@ var chavesPagina = []string{
 	"w_secao", "w_secao_desc", "m_w_workers", "m_w_falhas", "s_workers", "s_falhas_activity",
 	"p_w_duracao_activity", "p_w_duracao_activity_desc", "p_w_falhas_activity", "p_w_falhas_activity_desc",
 	"p_w_vagas", "p_w_vagas_desc", "p_w_pollers", "p_w_pollers_desc",
+	// Métricas da fábrica (chronos_*): abas IA e Qualidade e seção da aba Fluxo
+	"aba_ia", "aba_qualidade", "dados_exemplo", "m_desligado_fabrica", "fl_secao", "fl_secao_desc", "ia_secao_desc", "q_secao_desc",
+	"m_fl_lead", "m_fl_espera", "m_fl_pendencias", "m_fl_decisoes",
+	"p_fl_lead_workflow", "p_fl_lead_workflow_desc", "p_fl_etapa_duracao", "p_fl_etapa_duracao_desc",
+	"p_fl_espera_motivo", "p_fl_espera_motivo_desc", "p_fl_pendencias_motivo", "p_fl_pendencias_motivo_desc",
+	"p_fl_encerramentos", "p_fl_encerramentos_desc", "s_pendencias", "s_decisoes",
+	"m_ia_custo", "m_ia_tokens", "m_ia_execucoes", "m_ia_erros",
+	"p_ia_custo_modelo", "p_ia_custo_modelo_desc", "p_ia_custo_etapa", "p_ia_custo_etapa_desc",
+	"p_ia_tokens_tipo", "p_ia_tokens_tipo_desc", "p_ia_tokens_cli", "p_ia_tokens_cli_desc",
+	"p_ia_execucoes_status", "p_ia_execucoes_status_desc", "p_ia_duracao", "p_ia_duracao_desc",
+	"s_custo", "s_tokens", "s_execucoes", "s_erros_ia",
+	"m_q_primeira_verde", "m_q_gates_falhos", "m_q_achados", "m_q_iteracoes",
+	"p_q_gates", "p_q_gates_desc", "p_q_gates_componente", "p_q_gates_componente_desc",
+	"p_q_achados_categoria", "p_q_achados_categoria_desc", "p_q_primeira_passada", "p_q_primeira_passada_desc",
+	"s_verde", "s_vermelho", "s_gates_falhos", "s_achados", "s_iteracoes",
 }
 
 func (s *Servidor) execucoes(w http.ResponseWriter, r *http.Request) {
@@ -142,13 +173,29 @@ func (s *Servidor) execucoes(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(resp)
 }
 
-// metricas devolve os painéis da aba Saúde para o intervalo pedido (?inicio=&fim=, em segundos Unix).
+// Grupos lê ?grupo (vírgulas ou repetido); sem grupo, devolve GruposPadrao.
+func Grupos(q []string) []string {
+	var out []string
+	for _, v := range q {
+		for _, g := range strings.Split(v, ",") {
+			if g = strings.TrimSpace(g); g != "" {
+				out = append(out, g)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return GruposPadrao
+	}
+	return out
+}
+
+// metricas devolve os painéis dos grupos pedidos para o intervalo pedido (?grupo=&inicio=&fim=, em segundos Unix).
 func (s *Servidor) metricas(w http.ResponseWriter, r *http.Request) {
 	ctx, cancelar := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancelar()
 	num := func(k string) int64 { n, _ := strconv.ParseInt(r.URL.Query().Get(k), 10, 64); return n }
 	inicio, fim, passo := Intervalo(time.Now(), num("inicio"), num("fim"))
-	resp := s.Prometheus.Coletar(ctx, s.Cliente.Namespace, inicio, fim, passo)
+	resp := s.Prometheus.Coletar(ctx, s.Cliente.Namespace, inicio, fim, passo, Grupos(r.URL.Query()["grupo"]), s.Demo)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	json.NewEncoder(w).Encode(resp)
