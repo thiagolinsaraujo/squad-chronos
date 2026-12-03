@@ -15,9 +15,15 @@ Os ADRs 0003 e 0004 definiram o que a fábrica faz e deixaram nomes como propost
    - Task queues: `chronos-orquestracao`, `ia-claude`, `ia-codex`, `ia-gemini`, `ia-<cli>-<ambiente>`.
    - Workflows e IDs: `OnboardingProjetoWorkflow` (`onboarding-<projeto>`), `PlanejamentoWorkflow` (`planejamento-<projeto>`), `SprintWorkflow` (`sprint-<projeto>`), `StoryWorkflow` (`story-<projeto>-<story>`).
    - Activities: `CarregarPerfil`, `DetectarEcossistema`, `GravarPerfil`, `PrepararWorktree`, `ExecutarSkill`, `PublicarRamo`, `ExecutarVerificacoes`, `AtualizarComBase`, `IntegrarWorktree`, `RemoverWorktree`, `SelecionarProximaStory`, `AtualizarStatusStory`, `ReabrirStory`, `RegistrarAdiados`.
-   - Signals `decidir` e `alterarRoteamento`; query `estado`. Payloads em `docs/fabrica/arquitetura.md`.
+   - Signals e query, com os payloads (JSON):
+
+     | Nome | Tipo | Payload |
+     |---|---|---|
+     | `decidir` | Signal | `{acao: aprovar\|retomar\|devolver, comentario, autor, conteudo}` |
+     | `alterarRoteamento` | Signal | `{planejamento, implementacao, revisao, permitirMesmaCli}` |
+     | `estado` | Query | Etapa, iteração, roteamento, pendência e histórico resumido |
 3. **Uma story por vez,** na ordem do planejamento, como filho do `SprintWorkflow`, porque cada story parte do que a anterior entregou.
-4. **Pausa humana** é a etapa `aguardando-humano` com uma pendência que lista as ações aceitas. O estado guarda códigos de mensagem (`fabrica.motivo.*`, `fabrica.evento.*`), nunca texto.
+4. **Pausa humana** é a etapa `aguardando-humano` com uma pendência que lista as ações aceitas. Uma decisão fora da lista é ignorada, e decisões enviadas antes da pausa são descartadas. `retomar` concede novas iterações e leva o comentário ao prompt; `aprovar` segue com o que existe; `devolver` encerra na etapa `devolvida`. O estado guarda códigos de mensagem (`fabrica.motivo.*`, `fabrica.evento.*`), nunca texto.
 5. **Revisão em outra CLI,** só com gates verdes, sem alterar o repositório.
 6. **Resultado de skill por arquivo** com nome derivado do workflow e da activity, para que uma nova tentativa não rode a IA de novo (`MaximumAttempts: 2`, heartbeat de 20 s, `StartToCloseTimeout` de 3 h).
 7. **Isolamento por ramo e worktree** por story. Nada com efeito externo além do push do ramo e do PR roda sozinho.
@@ -29,7 +35,7 @@ Os ADRs 0003 e 0004 definiram o que a fábrica faz e deixaram nomes como propost
 
 ## Emenda (2026-12-02): métricas do worker
 
-O `chronos-worker` expõe `/metrics` no formato texto do Prometheus, ligado por padrão em `127.0.0.1:8236` (`--metricas`, `CHRONOS_METRICAS`; vazio desliga). Porta ocupada não derruba o worker: ele avisa e segue sem métricas. O Prometheus do compose coleta o endpoint no job `chronos-worker` e a aba Saúde mostra a seção Workers. Timers viram histogramas em segundos, de 5 ms a 30 dias. Os nomes das métricas da fábrica, quando entrarem nesse endpoint, são contrato como os nomes acima: o painel consulta por nome. Nenhum rótulo leva dado sensível (prompt, caminho de repositório, credencial). Detalhe em `docs/fabrica/arquitetura.md`.
+O worker expõe `/metrics` (formato texto do Prometheus) em `127.0.0.1:8236` por padrão, coletado pelo job `chronos-worker`. Nenhum rótulo leva dado sensível (prompt, caminho de repositório, credencial). Detalhe em `docs/fabrica/arquitetura.md`.
 
 ## Emenda (2026-12-02): métricas da fábrica
 
@@ -40,13 +46,14 @@ Os workflows emitem métricas `chronos_*` por `workflow.GetMetricsHandler`, que 
 | `chronos_etapa_transicoes` | counter | `workflow`, `etapa` (etapa em que entrou) |
 | `chronos_etapa_duracao` | timer | `workflow`, `etapa` (etapa que terminou) |
 | `chronos_pendencias` | counter | `workflow`, `motivo` |
-| `chronos_espera_humana` | timer | `workflow`, `motivo` (da pausa até a decisão válida) |
+| `chronos_espera_humana` | timer | `workflow`, `motivo` (da pausa até o fim dela, com ou sem decisão) |
 | `chronos_decisoes` | counter | `workflow`, `acao` (só decisões válidas) |
 | `chronos_encerramentos` | counter | `workflow`, `etapa` (etapa final) |
 | `chronos_lead_time` | timer | `workflow`, `etapa` (desde o início do workflow) |
-| `chronos_story_iteracoes` | counter (soma) | `resultado` (etapa final da story) |
+| `chronos_story_iteracoes` | counter (soma) | `resultado` (etapa final da story, só stories que terminam sem erro) |
+| `chronos_story_encerradas` | counter | `resultado` (as mesmas stories; divisor da média de iterações) |
 | `chronos_story_primeira_passada` | counter | `resultado`: `verde` ou `vermelho` |
-| `chronos_gates` | counter | `componente`, `gate`, `status` |
+| `chronos_gates` | counter | `componente`, `gate`, `status` (valores normalizados: `[a-z0-9._-]`, fora disso `outro`) |
 | `chronos_revisao_achados` | counter | `categoria` (`decision-needed`, `patch`, `defer` ou `outra`) |
 | `chronos_ia_tokens` | counter | `cli`, `modelo`, `etapa`, `tipo` (`entrada`, `saida`, `cache_leitura`, `cache_escrita`) |
 | `chronos_ia_custo_microdolares` | counter | `cli`, `modelo`, `etapa` (USD × 1e6, arredondado) |
@@ -55,7 +62,7 @@ Os workflows emitem métricas `chronos_*` por `workflow.GetMetricsHandler`, que 
 
 `workflow` é o tipo do workflow. O registro do worker só aceita, nas métricas `chronos_*`, os rótulos `namespace`, `task_queue`, `workflow_type`, `workflow`, `etapa`, `motivo`, `acao`, `resultado`, `componente`, `gate`, `status`, `categoria`, `cli`, `modelo` e `tipo`; qualquer outro é descartado. Nenhum rótulo leva projeto, story, repositório, autor, comentário ou texto livre. Detalhe em `docs/fabrica/arquitetura.md`.
 
-As métricas `chronos_ia_*` vêm dos campos aditivos `consumo`, `turnos` e `reaproveitado` de `ResultadoSkill`: a activity `ExecutarSkill` lê tokens e custo da saída JSON da CLI e só os devolve; o workflow emite logo depois de cada chamada. `cli` vem da fila, `etapa` é a etapa do workflow no momento da chamada e `modelo` só aceita `[a-z0-9._-]` até 64 caracteres (fora disso, `desconhecido`). Consumo ilegível fica vazio e nunca faz a story falhar.
+As métricas `chronos_ia_*` vêm dos campos aditivos `consumo`, `turnos` e `reaproveitado` de `ResultadoSkill`. A entrega das métricas é "pelo menos uma vez" (uma workflow task reexecutada emite de novo). Detalhe em `docs/fabrica/arquitetura.md`.
 
 ## Consequências
 
@@ -64,4 +71,4 @@ As métricas `chronos_ia_*` vêm dos campos aditivos `consumo`, `turnos` e `reap
 - O instalador não depende do SDK: `chronos fabrica` fala com a API HTTP e repete as constantes do contrato. Mudar um nome exige mudar os dois lados.
 - `spec_checkpoint` do `stories.yaml` não é atendido: o `bmad-build-auto` planeja e implementa na mesma execução. `done_checkpoint` é atendido pelo `SprintWorkflow`.
 - **Risco ainda aberto (ADR 0003):** subagentes no Codex e no Gemini não foram validados com uma story real. O padrão continua sendo implementação em `ia-claude`.
-- Tracing nos workers fica para depois. As métricas do SDK estão no endpoint `/metrics` (emenda de 2026-12-02).
+- Tracing nos workers fica para depois.

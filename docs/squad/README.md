@@ -2,16 +2,16 @@
 
 ## O que é uma squad agêntica
 
-**Squad agêntica** é um time de desenvolvimento em que os papéis (analista, PM, UX, arquiteto, dev, revisor, QA) são feitos por agentes de IA com papel, contexto e entregável definidos. O time trabalha num fluxo orquestrado e determinístico, a qualidade passa por gates objetivos e as decisões de produto, arquitetura e risco ficam com pessoas.
+**Squad agêntica** é um time de desenvolvimento em que os papéis (analista, PM, UX, arquiteto, dev, revisor, QA) são exercidos por agentes de IA, cada um com escopo, contexto e entregável definidos. O time trabalha num fluxo orquestrado e determinístico, a qualidade passa por gates objetivos e as decisões de produto, arquitetura e risco ficam com pessoas.
 
 | Elemento | Na squad-chronos |
 |---|---|
 | Papéis especializados | Personas BMAD, uma por papel; um agente não faz o trabalho de outro |
 | Fluxo da fábrica | O Temporal decide a etapa, as iterações e o escalonamento; o modelo executa dentro da etapa |
 | Verificação objetiva | Gates rodados pela fábrica, não pela IA; revisão por outra IA, em outra CLI |
-| Humano na decisão | Pessoas aprovam brief, PRD, arquitetura, Gherkin e escalonamentos, e autorizam qualquer efeito externo |
+| Humano na decisão | Pessoas aprovam brief, PRD, arquitetura, Gherkin e escalonamentos, e autorizam deploy, apply e publicação. Push do ramo e PR da story são automáticos |
 
-Ela **não é** um copiloto (lá a pessoa executa e a IA sugere), **não é** autonomia total (sem gates e aprovações sobra um agente sem controle) e **não é** presa a uma stack (o que muda por produto é o contexto). "Squad virtual" é sinônimo aceito para quem não é da área técnica; o termo oficial é "squad agêntica".
+Ela **não é** um copiloto (no copiloto, a pessoa executa e a IA sugere), **não é** autonomia total (sem gates e aprovações sobra um agente sem controle) e **não é** presa a uma stack (o que muda por produto é o contexto). "Squad virtual" é sinônimo aceito para quem não é da área técnica; o termo oficial é "squad agêntica".
 
 ## Estrutura
 
@@ -81,16 +81,6 @@ Regras:
 3. **A revisão começa só com gates verdes.** O revisor gasta tempo com design e regra de negócio, não com lint.
 4. **Gates com efeito externo nunca rodam automaticamente** (`terraform apply`, deploy, publicação de pacote). Eles viram pausa para aprovação humana.
 
-## Monorepo e projetos poliglotas
-
-O perfil lista **componentes**, cada um com caminho, ecossistema e arquitetura próprios. Toda story indica o(s) componente(s) que altera. A implementação recebe o pacote de cada componente afetado, e os gates rodam por componente. Uma story que cruza componentes (ex.: contrato de API e frontend) deve ter critérios de aceite para os dois lados.
-
-## Como o contexto chega à IA
-
-1. O onboarding copia os pacotes usados para `.chronos/ecossistemas/` no repositório do produto e cria overrides em `_bmad/custom/` do produto, apontando para esses arquivos e para `.chronos/projeto.yaml` (ex.: `persistent_facts = ["file:{project-root}/.chronos/projeto.yaml", "file:{project-root}/.chronos/ecossistemas/jvm.md"]` nos skills de arquitetura, build, code review e testes).
-2. A activity que chama a CLI inclui no prompt o componente da story e os comandos de gate resolvidos.
-3. Atualizar um pacote na fábrica não altera produtos já em andamento. A atualização é uma story no produto, que copia a nova versão.
-
 ## Gates planejados
 
 Decididos e ainda não implementados. Entram com os mesmos nomes padronizados, com o comando no pacote de ecossistema.
@@ -105,6 +95,20 @@ Decididos e ainda não implementados. Entram com os mesmos nomes padronizados, c
 | `desempenho` | p95, erros e vazão no orçamento, em caminho crítico | Onda 4 (ADR 0008) |
 | `ataque` | DAST, fuzz e agente atacante em ambiente efêmero | Onda 4 (ADR 0009) |
 
+## Monorepo e projetos poliglotas
+
+O perfil lista **componentes**, cada um com caminho, ecossistema e arquitetura próprios. Toda story indica o(s) componente(s) que altera. A implementação recebe o pacote de cada componente afetado, e os gates rodam por componente. Uma story que cruza componentes (ex.: contrato de API e frontend) deve ter critérios de aceite para os dois lados.
+
+## Como o contexto chega à IA
+
+1. O onboarding copia os pacotes usados para `.chronos/ecossistemas/` no repositório do produto e cria overrides em `_bmad/custom/` do produto, apontando para esses arquivos e para `.chronos/projeto.yaml` (ex.: `persistent_facts = ["file:{project-root}/.chronos/projeto.yaml", "file:{project-root}/.chronos/ecossistemas/jvm.md"]` nos skills de arquitetura, build, code review e testes).
+2. A activity que chama a CLI inclui no prompt o componente da story e os comandos de gate resolvidos.
+3. Atualizar um pacote na fábrica não altera produtos já em andamento. A atualização é uma story no produto, que copia a nova versão.
+
+## Roteamento por ambiente
+
+Pacotes com `requisitos_worker` especiais (ex.: iOS precisa de macOS e Xcode) só podem ser atendidos por workers que tenham essas capacidades. Há uma fila por CLI e ambiente (`ia-claude-macos`): o pacote declara `ambiente_worker` e o worker sobe com `--ambiente`. O padrão `ia-<cli>` continua valendo para workers Linux com as toolchains comuns (ADR 0006, `infra/workers/`).
+
 ## Observabilidade
 
 O painel (`chronos painel --abrir`; `--demo` para exemplos) tem cinco abas:
@@ -117,15 +121,13 @@ O painel (`chronos painel --abrir`; `--demo` para exemplos) tem cinco abas:
 | IA | Custo, tokens por tipo, CLI e modelo, execuções e duração | `chronos_ia_*` |
 | Qualidade | Primeira passada verde, gates, achados de revisão, iterações | `chronos_*` |
 
-Os nomes e rótulos das métricas `chronos_*` são contrato (emenda ao ADR 0006); a lista está em [`docs/fabrica/arquitetura.md`](../fabrica/arquitetura.md). Nenhum rótulo leva dado pessoal: por isso a telemetria OpenTelemetry do Claude Code não é ligada ([`docs/decisoes.md`](../decisoes.md)).
+Os nomes e rótulos das métricas `chronos_*` são contrato; a tabela está na emenda ao [ADR 0006](../adr/0006-arquitetura-da-fabrica.md) e o comportamento em [`docs/fabrica/arquitetura.md`](../fabrica/arquitetura.md). Nenhum rótulo leva dado pessoal. A telemetria OpenTelemetry do Claude Code fica desligada porque mandaria e-mail e IDs da conta ([`docs/decisoes.md`](../decisoes.md)).
 
 ## Próximos passos
 
-O Epic 2 (`_bmad-output/planning-artifacts/epics.md`) traz, para aprovação do PM: gates de segredos e de análise estática, scanner de dependências comum, evals dos skills da fábrica e métricas DORA no painel.
-
-## Roteamento por ambiente
-
-Pacotes com `requisitos_worker` especiais (ex.: iOS precisa de macOS e Xcode) só podem ser atendidos por workers que tenham essas capacidades. Há uma fila por CLI e ambiente (`ia-claude-macos`): o pacote declara `ambiente_worker` e o worker sobe com `--ambiente`. O padrão `ia-<cli>` continua valendo para workers Linux com as toolchains comuns (ADR 0006, `infra/workers/`).
+1. **Epic 1, Fábrica confiável** (stories 1.1 a 1.21, em `_bmad-output/planning-artifacts/epics.md`): fechar as falhas F1 a F7. Até lá, um gate verde ainda não é prova, porque quem implementa consegue contornar parte da verificação.
+2. **Epic 2, Fábrica medida e protegida** (stories 2.1 a 2.7, aguardando aprovação do PM): gates de segredos e de análise estática antes do push, scanner de dependências comum, evals dos skills, tempo de ciclo no painel, gates novos nos produtos em andamento e override de ADR.
+3. **Ondas 2 a 4 do ADR 0008:** testes de aceitação antes do código, teste mutante, performance e ataque automatizado.
 
 ## Referências
 
@@ -134,5 +136,5 @@ Pacotes com `requisitos_worker` especiais (ex.: iOS precisa de macOS e Xcode) s�
 - Perfil do projeto: [`perfil-do-projeto.md`](perfil-do-projeto.md)
 - Orquestração: ADR 0001, ADR 0003; SDK da fábrica: ADR 0002; workflows, activities e contratos: ADR 0006 e [`docs/fabrica/arquitetura.md`](../fabrica/arquitetura.md)
 - Pipeline da story: [`pipeline-da-story.md`](pipeline-da-story.md) e [`seguranca.md`](seguranca.md) (ADRs 0008 e 0009)
-- Quando escrever ADR: ADR 0010; decisões menores: [`docs/decisoes.md`](../decisoes.md)
+- Quando escrever ADR: ADR 0010; decisões reversíveis: [`docs/decisoes.md`](../decisoes.md)
 - Worker e comandos: [`workers/fabrica/README.md`](../../workers/fabrica/README.md)

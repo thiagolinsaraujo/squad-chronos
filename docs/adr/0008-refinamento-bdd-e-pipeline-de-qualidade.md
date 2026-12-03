@@ -46,13 +46,13 @@ A leitura do código em 2026-11-22 também encontrou falhas que tornariam qualqu
 
 O detalhe operacional (passos, regras, teste mutante, limites, pré-requisitos e adoção) está em [`docs/squad/pipeline-da-story.md`](../squad/pipeline-da-story.md). Este ADR fixa:
 
-1. **O PM humano aprova o Gherkin de cada história no refinamento,** num `RefinamentoWorkflow`, por PR aprovado com uma conta de PM verificável no provedor Git, diferente da credencial do worker. O comando `decidir` não aprova Gherkin. Story sem aprovação válida não inicia.
-2. **O Gherkin fica na própria história,** com ids estáveis (`@AC-n`). Mudar o Gherkin invalida a aprovação, e a IA não adapta o cenário ao código.
-3. **Story técnica** que cria capacidade nova começa com teste vermelho. Sem mudança de comportamento, tem um cenário de regressão aprovado do mesmo modo.
+1. **O PM humano aprova o Gherkin de cada story no refinamento,** num `RefinamentoWorkflow`, por PR. A aprovação só vale se vier de uma conta listada como PM no perfil do branch base, diferente da credencial do worker, e for do último commit do PR, mergeado em branch protegido. O comando `decidir` não aprova Gherkin. Story sem aprovação válida não inicia: na sprint, vira pendência, sem ser pulada.
+2. **O Gherkin fica na própria story,** com ids estáveis (`@AC-n`). Mudar o Gherkin invalida a aprovação, e a IA não adapta o cenário ao código.
+3. **Story técnica** que cria capacidade nova começa com teste vermelho. Story técnica sem mudança de comportamento tem um cenário de regressão, aprovado pelo PM como os demais. (Regra acrescentada na revisão de 2026-11-22, depois do review do onboarding-cartao, junto com as regras de teste de aceitação errado e de teste executado em `pipeline-da-story.md` §3.)
 4. **Pipeline de nove passos,** do refinamento à integração. Design e ameaças, teste mutante, performance e ataque automatizado são acionados pelo risco, que a fábrica recalcula pelo diff e que só sobe.
 5. **Segregação:** quem escreve os testes de aceitação não implementa, e quem implementa não revisa. Testes de aceitação têm hash e não mudam na implementação.
 6. **Teste mutante:** 100% dos mutantes válidos mortos no código alterado, em risco médio e alto.
-7. **Limites de correção** por tipo de falha e no total da story (padrão 8). Nenhuma decisão de limite dispensa gate.
+7. **Limites de correção** por tipo de falha (padrão: gates 2, mutação 3, revisão 2, performance 2, segurança 2) e no total da story (8 correções, por padrão). Os valores podem mudar no perfil do SHA base. Nenhuma decisão de limite dispensa gate.
 8. **F1 a F7 são pré-requisito** e fecham na onda 1, antes das etapas novas.
 9. **Gates novos** (`testar_aceitacao`, `mutacao`, `desempenho`) têm comandos no pacote (ADR 0004). O workflow não conhece ferramenta.
 
@@ -68,4 +68,3 @@ O detalhe operacional (passos, regras, teste mutante, limites, pré-requisitos e
 - O perfil ganha contas de PM, caminhos críticos, exclusões de mutação e limites de correção por tipo.
 - Produtos em andamento não mudam sozinhos: adotam os novos gates por uma story que atualiza perfil e pacotes.
 - Os pacotes precisam informar testes executados e pulados em formato legível por máquina.
-- `docs/squad/README.md` precisa passar a ter o refinamento e o PM como aprovador.

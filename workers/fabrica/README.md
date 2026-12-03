@@ -28,7 +28,7 @@ O worker lê endereço e namespace de `~/.chronos/config.json` (gravado pelo `ch
 
 O worker expõe as métricas do SDK em `http://127.0.0.1:8236/metrics` (formato texto do Prometheus). Com a observabilidade da instalação ligada, o Prometheus coleta esse endpoint (job `chronos-worker`) e a aba Saúde do painel mostra a seção Workers. Se a porta estiver ocupada, o worker avisa e segue sem métricas.
 
-No Linux, o container do Prometheus chega ao host pelo IP da bridge do Docker (`host-gateway`, em geral `172.17.0.1`), não pelo `127.0.0.1` do host: rode o worker com `--metricas 172.17.0.1:8236`. Evite `0.0.0.0`: o `/metrics` não tem autenticação e ficaria aberto na rede. No Docker Desktop (macOS e Windows), o padrão funciona. Dois workers na mesma máquina precisam de portas diferentes (`--metricas 127.0.0.1:8237`) e de um alvo cada no job `chronos-worker`; o segundo, na porta ocupada, só avisa e segue sem métricas.
+No Linux, o container do Prometheus chega ao host pelo IP da bridge do Docker (`host-gateway`, em geral `172.17.0.1`), não pelo `127.0.0.1` do host: rode o worker com `--metricas 172.17.0.1:8236`. Fora de container, evite `0.0.0.0`: o `/metrics` não tem autenticação e ficaria aberto na rede. No Docker Desktop (macOS e Windows), o padrão funciona. Dois workers na mesma máquina precisam de portas diferentes (`--metricas 127.0.0.1:8237`) e de um alvo cada no job `chronos-worker`. Se usarem a mesma porta, o segundo só avisa e segue sem métricas; se esse for o worker de orquestração, as métricas `chronos_*` somem.
 
 ## Usar a fábrica
 
