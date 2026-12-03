@@ -5,13 +5,18 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/log"
@@ -21,6 +26,7 @@ import (
 	"squad-chronos/workers/fabrica/activities"
 	"squad-chronos/workers/fabrica/adapters"
 	"squad-chronos/workers/fabrica/domain"
+	"squad-chronos/workers/fabrica/metricas"
 	"squad-chronos/workers/fabrica/workflows"
 )
 
@@ -51,6 +57,36 @@ func primeiro(valores ...string) string {
 	return ""
 }
 
+// EnderecoMetricas é onde o worker expõe /metrics por padrão (ADR 0006, emenda de 2026-12-02).
+const EnderecoMetricas = "127.0.0.1:8236"
+
+// enderecoMetricas lê CHRONOS_METRICAS; definida e vazia desliga o endpoint.
+func enderecoMetricas() string {
+	if v, ok := os.LookupEnv("CHRONOS_METRICAS"); ok {
+		return strings.TrimSpace(v)
+	}
+	return EnderecoMetricas
+}
+
+// servirMetricas abre o endpoint /metrics. Se a porta estiver ocupada, avisa e devolve nil: o worker segue sem métricas.
+func servirMetricas(endereco string, reg *metricas.Registro) *http.Server {
+	ln, err := net.Listen("tcp", endereco)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, i18n.T("worker.metricas_indisponivel", endereco, err.Error()))
+		return nil
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", reg)
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			fmt.Fprintln(os.Stderr, i18n.T("worker.metricas_indisponivel", endereco, err.Error()))
+		}
+	}()
+	fmt.Println(i18n.T("worker.metricas", "http://"+ln.Addr().String()+"/metrics"))
+	return srv
+}
+
 func main() { os.Exit(rodar()) }
 
 func rodar() int {
@@ -71,6 +107,7 @@ func rodar() int {
 	orquestracao := fs.Bool("orquestracao", true, i18n.T("worker.flag.orquestracao"))
 	paralelo := fs.Int("paralelo", 2, i18n.T("worker.flag.paralelo"))
 	pacotes := fs.String("pacotes", primeiro(os.Getenv("CHRONOS_PACOTES"), filepath.Join(dir, "ecossistemas")), i18n.T("worker.flag.pacotes"))
+	enderecoMet := fs.String("metricas", enderecoMetricas(), i18n.T("worker.flag.metricas"))
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		if err == flag.ErrHelp {
 			return 0
@@ -117,9 +154,24 @@ func rodar() int {
 		return 2
 	}
 
+	// Métricas do SDK em /metrics (formato texto do Prometheus). Sem endpoint, o SDK usa o handler nulo.
+	var handlerMetricas client.MetricsHandler
+	if e := strings.TrimSpace(*enderecoMet); e != "" {
+		reg := metricas.Novo()
+		if srv := servirMetricas(e, reg); srv != nil {
+			handlerMetricas = reg.Handler()
+			defer func() {
+				ctx, cancelar := context.WithTimeout(context.Background(), 2*time.Second)
+				defer cancelar()
+				_ = srv.Shutdown(ctx)
+			}()
+		}
+	}
+
 	c, err := client.Dial(client.Options{
 		HostPort: *endereco, Namespace: *namespace,
-		Logger: log.NewStructuredLogger(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))),
+		Logger:         log.NewStructuredLogger(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))),
+		MetricsHandler: handlerMetricas,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, i18n.T("worker.erro_conexao", *endereco, err.Error()))

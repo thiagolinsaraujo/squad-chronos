@@ -155,14 +155,14 @@ func TestDefinicoesEstaoNaPagina(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Lê os ids das listas STATS ([['id', 'chave'], …]) e SERIES (['id', …]) do painel.js.
+	// Lê os ids das listas STATS/STATS_W ([['id', 'chave'], …]) e SERIES/SERIES_W (['id', …]) do painel.js.
 	lista := func(nome string) []string {
 		m := regexp.MustCompile(`const ` + nome + ` = \[(.*)\];`).FindSubmatch(js)
 		if m == nil {
 			t.Fatalf("lista %s não encontrada no painel.js", nome)
 		}
 		padrao := `'([a-z_]+)'`
-		if nome == "STATS" {
+		if strings.HasPrefix(nome, "STATS") {
 			padrao = `\['([a-z_]+)'`
 		}
 		var ids []string
@@ -171,7 +171,7 @@ func TestDefinicoesEstaoNaPagina(t *testing.T) {
 		}
 		return ids
 	}
-	stats, series := lista("STATS"), lista("SERIES")
+	stats, series := append(lista("STATS"), lista("STATS_W")...), append(lista("SERIES"), lista("SERIES_W")...)
 	chaves := map[string]bool{}
 	for _, k := range chavesPagina {
 		chaves[k] = true

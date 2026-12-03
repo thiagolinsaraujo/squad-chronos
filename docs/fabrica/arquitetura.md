@@ -104,3 +104,12 @@ Sem aprovação automática o `bmad-build-auto` não consegue rodar os próprios
 - Os campos do payload não mudam.
 - O item 6 do ciclo da story continua valendo para perfil ausente, perfil com YAML ilegível e perfil inválido no início da story (`CarregarPerfil`): esses terminam em `falhou`.
 
+## Métricas do worker (2026-12-02)
+
+O `chronos-worker` expõe `/metrics` no formato texto do Prometheus (0.0.4), com um `client.MetricsHandler` próprio em `workers/fabrica/metricas`, sem dependência nova.
+
+- Endereço padrão `127.0.0.1:8236`; `--metricas` ou `CHRONOS_METRICAS` mudam, vazio desliga e o SDK usa o handler nulo. Porta ocupada: o worker avisa no stderr e segue sem métricas.
+- Contadores e gauges do SDK saem com o nome original (`temporal_*`). Timers viram histogramas em segundos (`_bucket`, `_sum`, `_count`), com buckets de 5 ms a 7 dias.
+- A saída é determinística: famílias, séries e rótulos em ordem alfabética. Valores de rótulo têm `\`, `"` e quebra de linha escapados.
+- O Prometheus do compose coleta `host.docker.internal:8236` no job `chronos-worker`. A aba Saúde lê desse job a duração p95 e as falhas por activity (`temporal_activity_execution_latency`, `temporal_activity_execution_failed`), as vagas livres por fila e tipo de worker (`temporal_worker_task_slots_available`) e os pollers (`temporal_num_pollers`).
+- As métricas da fábrica vão para o mesmo registro. Os nomes viram contrato (ADR 0006) e nenhum rótulo leva prompt, caminho de repositório ou credencial.

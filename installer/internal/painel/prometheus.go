@@ -1,6 +1,6 @@
 package painel
 
-// Aba Saúde do painel: lê as métricas do servidor Temporal no Prometheus local (substitui o Grafana, ADR 0005).
+// Aba Saúde do painel: lê as métricas do servidor Temporal e dos workers (SDK) no Prometheus local (substitui o Grafana, ADR 0005).
 // As consultas são fixas e montadas aqui; o navegador só escolhe o intervalo de tempo.
 
 import (
@@ -151,6 +151,26 @@ var definicoes = []definicao{
 	}},
 	{id: "historico_eventos", tipo: "serie", forma: "linha", unidade: "n", consultas: []consulta{
 		{chave: "s_p99", expr: `histogram_quantile(0.99, sum by (le) (rate(history_count_bucket{ns,operation="CompletionStats"}[{taxa}])))`},
+	}},
+
+	// Seção Workers: métricas do SDK expostas pelo chronos-worker em /metrics (job chronos-worker, ADR 0006).
+	{id: "w_workers", tipo: "stat", forma: "linha", unidade: "n",
+		valor:     `sum(up{job="chronos-worker"}) or vector(0)`,
+		consultas: []consulta{{chave: "s_workers", expr: `sum(up{job="chronos-worker"}) or vector(0)`}}},
+	{id: "w_falhas", tipo: "stat", forma: "colunas", unidade: "n",
+		valor:     `sum(increase(temporal_activity_execution_failed{ns,job="chronos-worker"}[{janela}])) or vector(0)`,
+		consultas: []consulta{{chave: "s_falhas_activity", expr: `sum(increase(temporal_activity_execution_failed{ns,job="chronos-worker"}[{passo}])) or vector(0)`}}},
+	{id: "w_duracao_activity", tipo: "serie", forma: "linha", unidade: "s", consultas: []consulta{
+		{expr: `histogram_quantile(0.95, sum by (le, activity_type) (rate(temporal_activity_execution_latency_bucket{ns,job="chronos-worker"}[{taxa}])))`, rotulos: []string{"activity_type"}},
+	}},
+	{id: "w_falhas_activity", tipo: "serie", forma: "colunas", unidade: "n", consultas: []consulta{
+		{expr: `sum by (activity_type) (increase(temporal_activity_execution_failed{ns,job="chronos-worker"}[{passo}]))`, rotulos: []string{"activity_type"}},
+	}},
+	{id: "w_vagas", tipo: "serie", forma: "linha", unidade: "n", consultas: []consulta{
+		{expr: `sum by (task_queue, worker_type) (temporal_worker_task_slots_available{ns,job="chronos-worker"})`, rotulos: []string{"task_queue", "worker_type"}},
+	}},
+	{id: "w_pollers", tipo: "serie", forma: "linha", unidade: "n", consultas: []consulta{
+		{expr: `sum by (task_queue, poller_type) (temporal_num_pollers{ns,job="chronos-worker"})`, rotulos: []string{"task_queue", "poller_type"}},
 	}},
 }
 

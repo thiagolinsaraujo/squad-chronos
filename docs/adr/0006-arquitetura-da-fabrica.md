@@ -27,6 +27,10 @@ Os ADRs 0003 e 0004 definiram o que a fábrica faz e deixaram nomes como propost
 
 `ExecutarVerificacoes` recusa sem rodar gate nenhum quando o plano está incompleto (story 1.6, ADR 0008) e devolve um resultado de componente `perfil` e gate `configuracao`. Os campos do payload não mudam. Detalhe em `docs/fabrica/arquitetura.md`.
 
+## Emenda (2026-12-02): métricas do worker
+
+O `chronos-worker` expõe `/metrics` no formato texto do Prometheus, ligado por padrão em `127.0.0.1:8236` (`--metricas`, `CHRONOS_METRICAS`; vazio desliga). Porta ocupada não derruba o worker: ele avisa e segue sem métricas. O Prometheus do compose coleta o endpoint no job `chronos-worker` e a aba Saúde mostra a seção Workers. Timers viram histogramas em segundos, de 5 ms a 7 dias. Os nomes das métricas da fábrica, quando entrarem nesse endpoint, são contrato como os nomes acima: o painel consulta por nome. Nenhum rótulo leva dado sensível (prompt, caminho de repositório, credencial). Detalhe em `docs/fabrica/arquitetura.md`.
+
 ## Consequências
 
 - Os nomes acima são contrato. O teste de replay (`workers/fabrica/tests/testdata/`) e o `workflowcheck` rodam no CI.
@@ -34,4 +38,4 @@ Os ADRs 0003 e 0004 definiram o que a fábrica faz e deixaram nomes como propost
 - O instalador não depende do SDK: `chronos fabrica` fala com a API HTTP e repete as constantes do contrato. Mudar um nome exige mudar os dois lados.
 - `spec_checkpoint` do `stories.yaml` não é atendido: o `bmad-build-auto` planeja e implementa na mesma execução. `done_checkpoint` é atendido pelo `SprintWorkflow`.
 - **Risco ainda aberto (ADR 0003):** subagentes no Codex e no Gemini não foram validados com uma story real. O padrão continua sendo implementação em `ia-claude`.
-- Métricas do SDK e tracing nos workers ficam para depois; hoje a aba Saúde mostra as métricas do servidor (ADR 0005).
+- Tracing nos workers fica para depois. As métricas do SDK estão no endpoint `/metrics` (emenda de 2026-12-02).

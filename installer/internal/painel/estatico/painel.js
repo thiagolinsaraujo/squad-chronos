@@ -1,6 +1,6 @@
 // Painel da squad (ADR 0005). Três vistas sobre os mesmos dados locais:
 //   Quadro: colunas por etapa (search attribute Etapa), Fluxo: indicadores calculados das execuções,
-//   Saúde: métricas do servidor Temporal lidas do Prometheus por /api/metricas (substitui o Grafana).
+//   Saúde: métricas do servidor Temporal e dos workers (SDK) lidas do Prometheus por /api/metricas (substitui o Grafana).
 // Sem bibliotecas: SVG e CSS. Todo texto vem de cfg.textos (catálogos em comum/i18n/locales).
 (() => {
   'use strict';
@@ -689,7 +689,10 @@
   const PRESETS = [[900, '15 min'], [3600, '1 h'], [21600, '6 h'], [86400, '24 h'], [604800, '7 d']];
   const STATS = [['concluidos', 'm_concluidos'], ['falhas', 'm_falhas'], ['backlog', 'm_backlog'], ['latencia', 'm_latencia'], ['erros', 'm_erros'], ['sem_worker', 'm_sem_worker'], ['timeouts', 'm_timeouts']];
   const SERIES = ['resultados', 'continue_as_new', 'duracao_workflow', 'backlog_fila', 'espera_fila', 'entregas_fila', 'polls_vazios', 'timeouts_atividade', 'requisicoes', 'latencia_op', 'erros_tipo', 'persistencia', 'historico', 'historico_eventos'];
-  const ALERTA = { falhas: 'critico', sem_worker: 'serio', timeouts: 'serio' };
+  // Seção Workers: métricas do SDK que o chronos-worker expõe em /metrics (job chronos-worker no Prometheus).
+  const STATS_W = [['w_workers', 'm_w_workers'], ['w_falhas', 'm_w_falhas']];
+  const SERIES_W = ['w_duracao_activity', 'w_falhas_activity', 'w_vagas', 'w_pollers'];
+  const ALERTA = { falhas: 'critico', sem_worker: 'serio', timeouts: 'serio', w_falhas: 'serio' };
   const saude = { cards: {}, graficos: {} };
   function montarSaude() {
     const barra = $('periodo'); barra.replaceChildren();
@@ -703,11 +706,13 @@
     saude.reset = botao('', t('redefinir_zoom') + ' (Esc)', null, () => { estado.saude.zoom = null; carregarMetricas(); }); saude.reset.hidden = true;
     barra.append(seg, saude.faixa, saude.reset, el('span', 'dica-zoom', t('zoom_dica')));
     saude.seg = seg;
-    const g = $('saude-grade');
-    SERIES.forEach(id => {
+    const novoCartao = (g, id) => {
       const c = cartao(id, t('p_' + id), t('p_' + id + '_desc'), { tabela: () => saude.graficos[id]?.dados ? tabelaSeries(saude.graficos[id].dados, saude.graficos[id].unidade) : el('p', 'nota', t('sem_dados')) });
       saude.cards[id] = c; g.append(c.c);
-    });
+    };
+    SERIES.forEach(id => novoCartao($('saude-grade'), id));
+    $('saude-secao-workers').replaceChildren(el('h2', '', t('w_secao')), el('p', 'nota', t('w_secao_desc')));
+    SERIES_W.forEach(id => novoCartao($('saude-grade-workers'), id));
   }
   function rotuloFaixa() {
     const z = estado.saude.zoom;
@@ -724,7 +729,8 @@
     if (!cfg.metricas) {
       const v = $('saude-vazio'); v.replaceChildren(el('h2', '', t('m_desligado_titulo')), el('p', '', t('m_desligado_texto')));
       const p = el('p'); p.append(el('code', '', 'chronos install --observabilidade=true')); v.append(p);
-      v.hidden = false; $('periodo').hidden = true; $('saude-grade').hidden = true; $('saude-stats').hidden = true;
+      v.hidden = false;
+      ['periodo', 'saude-grade', 'saude-stats', 'saude-secao-workers', 'saude-stats-workers', 'saude-grade-workers'].forEach(id => { $(id).hidden = true; });
       return;
     }
     const agora = Math.floor(Date.now() / 1000), z = estado.saude.zoom;
@@ -744,14 +750,17 @@
     if (resp.erro) { caixa.textContent = t('m_erro') + ' ' + resp.erro; caixa.hidden = false; } else caixa.hidden = true;
     estado.saude.resp = resp; rotuloFaixa();
     const por = Object.fromEntries((resp.paineis || []).map(p => [p.id, p]));
-    const st = $('saude-stats'); st.replaceChildren();
-    STATS.forEach(([id, k]) => {
-      const p = por[id]; if (!p) return;
-      const [v, u] = partes(p.valor, p.unidade);
-      const ruim = ALERTA[id] && p.valor > 0 ? ALERTA[id] : '';
-      st.append(tile(t(k), v, u, { cls: ruim, estado: ruim ? `var(--${ruim})` : '', spark: p.series?.[0]?.pontos }));
+    [['saude-stats', STATS], ['saude-stats-workers', STATS_W]].forEach(([caixa, lista]) => {
+      const st = $(caixa); st.replaceChildren();
+      lista.forEach(([id, k]) => {
+        const p = por[id]; if (!p) return;
+        const [v, u] = partes(p.valor, p.unidade);
+        // w_workers acende ao contrário: zero alvos coletados deixa toda a seção Workers vazia.
+        const ruim = id === 'w_workers' ? (p.valor === 0 ? 'serio' : '') : (ALERTA[id] && p.valor > 0 ? ALERTA[id] : '');
+        st.append(tile(t(k), v, u, { cls: ruim, estado: ruim ? `var(--${ruim})` : '', spark: p.series?.[0]?.pontos }));
+      });
     });
-    SERIES.forEach(id => {
+    [...SERIES, ...SERIES_W].forEach(id => {
       const p = por[id], c = saude.cards[id]; if (!p) return;
       if (!saude.graficos[id]) saude.graficos[id] = new GraficoTempo(c.corpo, { id, unidade: p.unidade, forma: p.forma, titulo: t('p_' + id), zoom: true, sincronizar: true, aoZoom: (a, b) => { estado.saude.zoom = [a, b]; carregarMetricas(); } });
       c.erro.hidden = !p.erro || !!resp.erro; c.erro.textContent = p.erro || '';

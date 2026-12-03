@@ -20,8 +20,15 @@ O worker lê endereço e namespace de `~/.chronos/config.json` (gravado pelo `ch
 | `--orquestracao` | | `true`: atende também a fila de workflows |
 | `--paralelo` | | 2 activities simultâneas por fila |
 | `--pacotes` | `CHRONOS_PACOTES` | `~/.chronos/ecossistemas` |
+| `--metricas` | `CHRONOS_METRICAS` | `127.0.0.1:8236`; vazio desliga o endpoint `/metrics` |
 
 **Atenção:** as CLIs de IA rodam com aprovação automática dentro dos worktrees (`~/.chronos/worktrees`), porque o `bmad-build-auto` precisa executar scripts e testes sem perguntar. Em produção, rode o worker em container ou VM (`infra/workers/`). `CHRONOS_ARGS_CLAUDE`, `CHRONOS_ARGS_CODEX` e `CHRONOS_ARGS_GEMINI` substituem as opções padrão de cada CLI.
+
+### Métricas
+
+O worker expõe as métricas do SDK em `http://127.0.0.1:8236/metrics` (formato texto do Prometheus). Com a observabilidade da instalação ligada, o Prometheus coleta esse endpoint (job `chronos-worker`) e a aba Saúde do painel mostra a seção Workers. Se a porta estiver ocupada, o worker avisa e segue sem métricas.
+
+No Linux, o container do Prometheus chega ao host pelo IP da bridge do Docker (`host-gateway`, em geral `172.17.0.1`), não pelo `127.0.0.1` do host: rode o worker com `--metricas 172.17.0.1:8236`. Evite `0.0.0.0`: o `/metrics` não tem autenticação e ficaria aberto na rede. No Docker Desktop (macOS e Windows), o padrão funciona. Dois workers na mesma máquina precisam de portas diferentes (`--metricas 127.0.0.1:8237`) e de um alvo cada no job `chronos-worker`; o segundo, na porta ocupada, só avisa e segue sem métricas.
 
 ## Usar a fábrica
 
@@ -60,6 +67,7 @@ Signals `decidir` e `alterarRoteamento`; query `estado`. Os nomes ficam em `doma
 | `workflows/` | Os quatro workflows; só APIs do SDK |
 | `activities/` | Efeitos colaterais: worktree, skill, gates, perfil e arquivos de sprint |
 | `adapters/` | Processos, CLIs de IA e Git |
+| `metricas/` | Registro de métricas e endpoint `/metrics` (formato texto do Prometheus) |
 | `worker/` | `main` do binário |
 | `tests/` | Workflows com o ambiente de teste do SDK, replay e integração |
 
@@ -88,4 +96,4 @@ Remova caminhos e nomes da máquina do arquivo antes de versionar.
 - Subagentes no Codex e no Gemini não foram validados com uma story real; a implementação fica em `ia-claude` por padrão.
 - `spec_checkpoint` do `stories.yaml` não é atendido.
 - O worker conecta sem TLS nem API key (ADR 0007).
-- Métricas do SDK não são exportadas.
+- Sem tracing; as métricas do SDK estão em `/metrics`.

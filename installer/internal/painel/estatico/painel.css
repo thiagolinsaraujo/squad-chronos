@@ -110,6 +110,9 @@
 
   .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: 14px; align-items: start }
   .grade > .cheio { grid-column: 1 / -1 }
+  .secao { padding-top: 8px; border-top: 1px solid var(--borda) }
+  .secao h2 { font-size: 16px }
+  .secao p { margin: 4px 0 0 }
 }
 
 /* ───────────── Componentes ───────────── */

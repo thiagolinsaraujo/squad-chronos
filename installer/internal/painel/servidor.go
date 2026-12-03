@@ -121,6 +121,10 @@ var chavesPagina = []string{
 	"p_entregas_fila", "p_entregas_fila_desc", "p_polls_vazios", "p_polls_vazios_desc", "p_timeouts_atividade",
 	"p_timeouts_atividade_desc", "p_historico", "p_historico_desc", "p_historico_eventos", "p_historico_eventos_desc",
 	"p_continue_as_new", "p_continue_as_new_desc", "s_sem_worker", "s_timeouts", "s_p99",
+	// Saúde, seção Workers (métricas do SDK)
+	"w_secao", "w_secao_desc", "m_w_workers", "m_w_falhas", "s_workers", "s_falhas_activity",
+	"p_w_duracao_activity", "p_w_duracao_activity_desc", "p_w_falhas_activity", "p_w_falhas_activity_desc",
+	"p_w_vagas", "p_w_vagas_desc", "p_w_pollers", "p_w_pollers_desc",
 }
 
 func (s *Servidor) execucoes(w http.ResponseWriter, r *http.Request) {
