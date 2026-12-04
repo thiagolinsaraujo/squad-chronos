@@ -78,3 +78,12 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-tokens-1-retorno-de-gate.md`
   summary: Exportar um histórico real de story com gate vermelho para `tests/testdata/`, para o replay cobrir o ramo da versão `contexto-gates-por-gate`.
   evidence: os históricos atuais (`story.json`) só têm gates verdes, então o replay passa pelo `GetVersion` sem exercitar nenhum dos dois ramos. Os ramos são cobertos pelos testes de workflow com `OnGetVersion`.
+- source_spec: `_bmad-output/implementation-artifacts/spec-tokens-2-orcamento-por-story.md`
+  summary: Somar ao orçamento da story o custo de execuções de CLI que falham ou são retentadas pelo SDK (FalhaDaCLI, timeout, heartbeat).
+  evidence: Só o retorno com sucesso de ExecutarSkill traz Consumo. Uma tentativa que falha gastou tokens e não soma, então o teto pode ser passado em até uma execução perdida por chamada. É a mesma causa do item já registrado sobre consumo perdido nas métricas: levar o consumo nos detalhes do ApplicationError resolve os dois.
+- source_spec: `_bmad-output/implementation-artifacts/spec-tokens-2-orcamento-por-story.md`
+  summary: Mostrar gasto e teto da story na query `estado`, no `chronos fabrica estado` e no ResultadoStory, como já acontece com iteração e limite.
+  evidence: Hoje só a pausa mostra o gasto (`12.34/10.00 USD`). Antes do teto, ninguém vê quão perto a story está, e o sprint não consegue somar o custo das stories.
+- source_spec: `_bmad-output/implementation-artifacts/spec-tokens-2-orcamento-por-story.md`
+  summary: Quando o PR #5 entrar no main, atualizar a seção 6 do docs/guia-de-adocao.md, marcando como implementados o retorno de gate enxuto e o orçamento por story.
+  evidence: O guia lista os dois como propostas, e a atualização foi pulada porque o arquivo ainda não estava no main.

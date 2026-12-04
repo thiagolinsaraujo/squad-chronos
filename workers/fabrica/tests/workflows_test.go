@@ -247,6 +247,241 @@ func TestStoryNoLimiteEsperaDecisaoERetoma(t *testing.T) {
 	env.AssertExpectations(t)
 }
 
+// comCusto devolve o resultado com o custo informado pela CLI (só o Claude Code informa).
+func comCusto(r domain.ResultadoSkill, usd float64) domain.ResultadoSkill {
+	r.Consumo = []domain.ConsumoIA{{Modelo: "claude-opus-4-5", CustoUSD: usd}}
+	return r
+}
+
+// pendencia consulta o estado e devolve a pendência atual.
+func pendencia(t *testing.T, env *testsuite.TestWorkflowEnvironment, id ...string) *domain.Pendencia {
+	t.Helper()
+	var (
+		v   interface{ Get(any) error }
+		err error
+	)
+	if len(id) > 0 {
+		v, err = env.QueryWorkflowByID(id[0], domain.ConsultaEstado)
+	} else {
+		v, err = env.QueryWorkflow(domain.ConsultaEstado)
+	}
+	require.NoError(t, err)
+	var e domain.Estado
+	require.NoError(t, v.Get(&e))
+	require.NotNil(t, e.Pendencia)
+	return e.Pendencia
+}
+
+// Sem teto, custo alto não pausa: o comportamento é o de antes do orçamento.
+func TestStorySemOrcamentoNaoPausaPorCusto(t *testing.T) {
+	env := ambiente(t)
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillBuildAuto)).Return(comCusto(feito, 500), nil).Once()
+	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(verde, nil).Once()
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillCodeReview)).Return(comCusto(aprovada, 500), nil).Once()
+
+	env.ExecuteWorkflow(domain.WorkflowStory, entradaStory())
+	require.NoError(t, env.GetWorkflowError())
+	var res domain.ResultadoStory
+	require.NoError(t, env.GetWorkflowResult(&res))
+	require.Equal(t, domain.EtapaConcluida, res.Etapa)
+	require.NotContains(t, etapas(t, env), domain.EtapaAguardandoHumano)
+	env.AssertExpectations(t)
+}
+
+// Teto atingido antes da correção: nenhuma CLI roda até a decisão; `retomar` soma outro teto e leva o comentário.
+func TestStoryOrcamentoAntesDaCorrecaoRetoma(t *testing.T) {
+	env := ambiente(t)
+	chamadas := 0
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, mock.MatchedBy(func(in domain.EntradaSkill) bool {
+		return in.Skill == domain.SkillBuildAuto && strings.Contains(in.Prompt, "spec folder: specs/x")
+	})).Return(func(context.Context, domain.EntradaSkill) (domain.ResultadoSkill, error) {
+		chamadas++
+		return comCusto(feito, 10.50), nil
+	}).Once()
+	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(vermelho, nil).Once()
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, mock.MatchedBy(func(in domain.EntradaSkill) bool {
+		return in.Skill == domain.SkillBuildAuto && strings.Contains(in.Prompt, "FAIL TestX") && strings.Contains(in.Prompt, "corte o escopo")
+	})).Return(func(context.Context, domain.EntradaSkill) (domain.ResultadoSkill, error) {
+		chamadas++
+		return comCusto(domain.ResultadoSkill{Status: domain.StatusConcluido}, 4), nil
+	}).Once()
+	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(verde, nil).Once()
+	// Depois de retomar, o teto é 20,00 e o gasto 14,50: a revisão segue sem nova pausa.
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillCodeReview)).Return(aprovada, nil).Once()
+
+	env.RegisterDelayedCallback(func() {
+		p := pendencia(t, env)
+		require.Equal(t, domain.MotivoOrcamento, p.Motivo)
+		require.Equal(t, "10.50/10.00 USD", p.Detalhe)
+		require.Equal(t, []string{domain.AcaoRetomar, domain.AcaoDevolver}, p.Opcoes)
+		require.Equal(t, 1, chamadas, "nenhuma CLI deveria rodar com o teto atingido")
+		// Aprovar não é opção: integraria código sem gates nem revisão.
+		env.SignalWorkflow(domain.SinalDecidir, domain.Decisao{Acao: domain.AcaoAprovar})
+		env.SignalWorkflow(domain.SinalDecidir, domain.Decisao{Acao: domain.AcaoRetomar, Comentario: "corte o escopo"})
+	}, time.Hour)
+
+	in := entradaStory()
+	in.OrcamentoUSD = 10
+	env.ExecuteWorkflow(domain.WorkflowStory, in)
+	require.NoError(t, env.GetWorkflowError())
+	var res domain.ResultadoStory
+	require.NoError(t, env.GetWorkflowResult(&res))
+	require.Equal(t, domain.EtapaConcluida, res.Etapa)
+	require.Equal(t, 2, res.Iteracoes)
+	env.AssertExpectations(t)
+}
+
+// Teto atingido antes da revisão: `devolver` encerra a story sem revisar nem integrar.
+func TestStoryOrcamentoAntesDaRevisaoDevolve(t *testing.T) {
+	env := ambiente(t)
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillBuildAuto)).Return(comCusto(feito, 12), nil).Once()
+	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(verde, nil).Once()
+	env.RegisterDelayedCallback(func() {
+		p := pendencia(t, env)
+		require.Equal(t, domain.MotivoOrcamento, p.Motivo)
+		require.Equal(t, "12.00/10.00 USD", p.Detalhe)
+		env.SignalWorkflow(domain.SinalDecidir, domain.Decisao{Acao: domain.AcaoDevolver})
+	}, time.Hour)
+
+	in := entradaStory()
+	in.OrcamentoUSD = 10
+	env.ExecuteWorkflow(domain.WorkflowStory, in)
+	require.NoError(t, env.GetWorkflowError())
+	var res domain.ResultadoStory
+	require.NoError(t, env.GetWorkflowResult(&res))
+	require.Equal(t, domain.EtapaDevolvida, res.Etapa)
+	require.Equal(t, domain.MotivoOrcamento, res.Motivo)
+	require.NotContains(t, etapas(t, env), domain.EtapaRevisao)
+	env.AssertNotCalled(t, domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillCodeReview))
+	env.AssertNotCalled(t, domain.AtividadeIntegrarWorktree, mock.Anything, mock.Anything)
+	env.AssertExpectations(t)
+}
+
+// O custo da revisão também soma: a correção pedida pela revisão espera a decisão.
+func TestStoryCustoDaRevisaoSomaAoOrcamento(t *testing.T) {
+	env := ambiente(t)
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillBuildAuto)).Return(comCusto(feito, 3), nil).Once()
+	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(verde, nil).Once()
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillCodeReview)).Return(comCusto(domain.ResultadoSkill{
+		Status: domain.StatusMudancas, Achados: []domain.Achado{{Categoria: "patch", Titulo: "falta checar nil"}},
+	}, 8), nil).Once()
+	pausou := false
+	env.RegisterDelayedCallback(func() {
+		p := pendencia(t, env)
+		require.Equal(t, domain.MotivoOrcamento, p.Motivo)
+		require.Equal(t, "11.00/10.00 USD", p.Detalhe)
+		pausou = true
+		env.SignalWorkflow(domain.SinalDecidir, domain.Decisao{Acao: domain.AcaoDevolver})
+	}, time.Hour)
+
+	in := entradaStory()
+	in.OrcamentoUSD = 10
+	env.ExecuteWorkflow(domain.WorkflowStory, in)
+	require.NoError(t, env.GetWorkflowError())
+	require.True(t, pausou, "a story deveria pausar por orçamento antes da correção")
+	var res domain.ResultadoStory
+	require.NoError(t, env.GetWorkflowResult(&res))
+	require.Equal(t, domain.EtapaDevolvida, res.Etapa)
+	require.Equal(t, domain.MotivoOrcamento, res.Motivo)
+	env.AssertExpectations(t) // a correção (terceira chamada de CLI) não aconteceu
+}
+
+// Gasto acima de dois tetos: `retomar` soma um teto e a story pausa de novo, sem chamar a CLI.
+func TestStoryOrcamentoPausaDeNovoAcimaDeDoisTetos(t *testing.T) {
+	env := ambiente(t)
+	chamadas := 0
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillBuildAuto)).
+		Return(func(context.Context, domain.EntradaSkill) (domain.ResultadoSkill, error) {
+			chamadas++
+			return comCusto(feito, 25), nil
+		}).Once()
+	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(vermelho, nil).Once()
+	pausas := 0
+	env.RegisterDelayedCallback(func() {
+		p := pendencia(t, env)
+		require.Equal(t, domain.MotivoOrcamento, p.Motivo)
+		require.Equal(t, "25.00/10.00 USD", p.Detalhe)
+		pausas++
+		env.SignalWorkflow(domain.SinalDecidir, domain.Decisao{Acao: domain.AcaoRetomar})
+	}, time.Hour)
+	env.RegisterDelayedCallback(func() {
+		p := pendencia(t, env)
+		require.Equal(t, domain.MotivoOrcamento, p.Motivo)
+		require.Equal(t, "25.00/20.00 USD", p.Detalhe)
+		require.Equal(t, 1, chamadas, "nenhuma CLI deveria rodar entre as pausas")
+		pausas++
+		env.SignalWorkflow(domain.SinalDecidir, domain.Decisao{Acao: domain.AcaoDevolver})
+	}, 2*time.Hour)
+
+	in := entradaStory()
+	in.OrcamentoUSD = 10
+	env.ExecuteWorkflow(domain.WorkflowStory, in)
+	require.NoError(t, env.GetWorkflowError())
+	require.Equal(t, 2, pausas)
+	require.Equal(t, 1, chamadas)
+	var res domain.ResultadoStory
+	require.NoError(t, env.GetWorkflowResult(&res))
+	require.Equal(t, domain.EtapaDevolvida, res.Etapa)
+	require.Equal(t, domain.MotivoOrcamento, res.Motivo)
+	env.AssertExpectations(t)
+}
+
+// `retomar` sem comentário na pausa por orçamento não apaga o comentário dado na pausa do limite de iterações.
+func TestStoryRetomarOrcamentoSemComentarioMantemOrientacao(t *testing.T) {
+	env := ambiente(t)
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, mock.MatchedBy(func(in domain.EntradaSkill) bool {
+		return in.Skill == domain.SkillBuildAuto && strings.Contains(in.Prompt, "spec folder: specs/x")
+	})).Return(comCusto(feito, 3), nil).Once()
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, mock.MatchedBy(func(in domain.EntradaSkill) bool {
+		return in.Skill == domain.SkillBuildAuto && strings.HasPrefix(in.Prompt, "/bmad-build-auto Fix story") && !strings.Contains(in.Prompt, "use o cliente Redis existente")
+	})).Return(comCusto(domain.ResultadoSkill{Status: domain.StatusConcluido}, 8), nil).Once()
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, mock.MatchedBy(func(in domain.EntradaSkill) bool {
+		return in.Skill == domain.SkillBuildAuto && strings.Contains(in.Prompt, "use o cliente Redis existente")
+	})).Return(domain.ResultadoSkill{Status: domain.StatusConcluido}, nil).Once()
+	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(vermelho, nil).Times(2)
+	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(verde, nil).Once()
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillCodeReview)).Return(aprovada, nil).Once()
+	pausas := 0
+	env.RegisterDelayedCallback(func() {
+		require.Equal(t, domain.MotivoLimite, pendencia(t, env).Motivo)
+		pausas++
+		env.SignalWorkflow(domain.SinalDecidir, domain.Decisao{Acao: domain.AcaoRetomar, Comentario: "use o cliente Redis existente"})
+	}, time.Hour)
+	env.RegisterDelayedCallback(func() {
+		p := pendencia(t, env)
+		require.Equal(t, domain.MotivoOrcamento, p.Motivo)
+		require.Equal(t, "11.00/10.00 USD", p.Detalhe)
+		pausas++
+		env.SignalWorkflow(domain.SinalDecidir, domain.Decisao{Acao: domain.AcaoRetomar})
+	}, 2*time.Hour)
+
+	in := entradaStory()
+	in.OrcamentoUSD = 10
+	env.ExecuteWorkflow(domain.WorkflowStory, in)
+	require.NoError(t, env.GetWorkflowError())
+	require.Equal(t, 2, pausas)
+	var res domain.ResultadoStory
+	require.NoError(t, env.GetWorkflowResult(&res))
+	require.Equal(t, domain.EtapaConcluida, res.Etapa)
+	env.AssertExpectations(t)
+}
+
+// Execução sem custo informado (Codex, Gemini) não soma ao gasto.
+func TestStoryExecucaoSemCustoNaoSomaAoOrcamento(t *testing.T) {
+	env := ambiente(t)
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillBuildAuto)).
+		Return(domain.ResultadoSkill{Status: domain.StatusConcluido, Consumo: []domain.ConsumoIA{{Modelo: "gpt-5", TokensEntrada: 900_000}}}, nil).Once()
+	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(verde, nil).Once()
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillCodeReview)).Return(aprovada, nil).Once()
+
+	in := entradaStory()
+	in.OrcamentoUSD = 0.01
+	env.ExecuteWorkflow(domain.WorkflowStory, in)
+	require.NoError(t, env.GetWorkflowError())
+	require.NotContains(t, etapas(t, env), domain.EtapaAguardandoHumano)
+	env.AssertExpectations(t)
+}
+
 func TestStoryBloqueadaPodeSerDevolvida(t *testing.T) {
 	env := ambiente(t)
 	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillBuildAuto)).
@@ -375,6 +610,38 @@ func TestSprintDespachaAsStoriesEmOrdem(t *testing.T) {
 	require.Equal(t, domain.EtapaConcluida, res.Etapa)
 	require.Equal(t, []string{"1", "2"}, res.Concluidas)
 	require.Len(t, res.Adiados, 2)
+	env.AssertExpectations(t)
+}
+
+// O SprintWorkflow repassa o teto a cada story: a story filha pausa por orçamento.
+func TestSprintRepassaOrcamento(t *testing.T) {
+	env := ambiente(t)
+	env.OnActivity(domain.AtividadeSelecionarProximaStory, mock.Anything, mock.MatchedBy(func(in domain.EntradaSelecao) bool {
+		return len(in.Ignorar) == 0
+	})).Return(domain.SaidaSelecao{Encontrada: true, Story: domain.StorySelecionada{ID: "1", PastaSpec: "specs/x"}}, nil).Once()
+	env.OnActivity(domain.AtividadeSelecionarProximaStory, mock.Anything, mock.MatchedBy(func(in domain.EntradaSelecao) bool {
+		return len(in.Ignorar) == 1
+	})).Return(domain.SaidaSelecao{}, nil).Once()
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillBuildAuto)).Return(comCusto(feito, 6), nil).Once()
+	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(verde, nil).Once()
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillCodeReview)).Return(aprovada, nil).Once()
+	filho := domain.IDWorkflowStory(contexto.Projeto, "1")
+	pausou := false
+	env.RegisterDelayedCallback(func() {
+		p := pendencia(t, env, filho)
+		require.Equal(t, domain.MotivoOrcamento, p.Motivo)
+		require.Equal(t, "6.00/5.00 USD", p.Detalhe)
+		pausou = true
+		require.NoError(t, env.SignalWorkflowByID(filho, domain.SinalDecidir, domain.Decisao{Acao: domain.AcaoRetomar}))
+	}, time.Hour)
+
+	env.ExecuteWorkflow(domain.WorkflowSprint, domain.EntradaSprint{Contexto: contexto, PastaSpec: "specs/x", Integracao: domain.IntegracaoMerge, OrcamentoUSD: 5})
+	require.NoError(t, env.GetWorkflowError())
+	var res domain.ResultadoSprint
+	require.NoError(t, env.GetWorkflowResult(&res))
+	require.Equal(t, domain.EtapaConcluida, res.Etapa)
+	require.Equal(t, []string{"1"}, res.Concluidas)
+	require.True(t, pausou, "a story filha deveria pausar por orçamento")
 	env.AssertExpectations(t)
 }
 

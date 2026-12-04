@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -104,12 +105,22 @@ func fabricaIniciar(ctx context.Context, cliente painel.Cliente, cfg *config.Con
 	spec := fs.String("spec", "", i18n.T("fabrica.flag.spec"))
 	sprintArq := fs.String("arquivo-sprint", "", i18n.T("fabrica.flag.arquivo_sprint"))
 	limite := fs.Int("limite", 0, i18n.T("fabrica.flag.limite"))
+	orcamento := fs.Float64("orcamento", 0, i18n.T("fabrica.flag.orcamento"))
 	maximo := fs.Int("max", 0, i18n.T("fabrica.flag.max"))
 	briefing := fs.String("briefing", "", i18n.T("fabrica.flag.briefing"))
 	ux := fs.Bool("ux", false, i18n.T("fabrica.flag.ux"))
 	flags, pos := separarPosicionais(fs, args)
 	if ok, cod := parse(fs, flags); !ok {
 		return cod
+	}
+	// Teto em USD por story: zero é sem teto. Negativo, NaN ou infinito é erro de uso.
+	if !(*orcamento >= 0) || math.IsInf(*orcamento, 0) {
+		falha(i18n.T("fabrica.orcamento_invalido", fmt.Sprint(*orcamento)))
+		return 2
+	}
+	if *orcamento != 0 && sub != "story" && sub != "sprint" {
+		falha(i18n.T("fabrica.orcamento_so_story_sprint"))
+		return 2
 	}
 	if len(pos) < 1 || (sub == "story" && len(pos) < 2) {
 		fs.Usage()
@@ -173,12 +184,14 @@ func fabricaIniciar(ctx context.Context, cliente painel.Cliente, cfg *config.Con
 		id, tipo = "sprint-"+slug(*projeto), painel.WorkflowSprint
 		entrada["pastaSpec"], entrada["arquivoSprint"] = *pasta, *sprintArq
 		entrada["limiteIteracoes"], entrada["maximoStories"] = *limite, *maximo
+		entrada["orcamentoUsd"] = *orcamento
 		atributos["Etapa"] = "implementacao"
 	case "story":
 		story := pos[1]
 		id, tipo = "story-"+slug(*projeto)+"-"+slug(story), painel.WorkflowStory
 		entrada["story"], entrada["pastaSpec"], entrada["arquivoSpec"] = story, *pasta, *spec
 		entrada["arquivoSprint"], entrada["limiteIteracoes"] = *sprintArq, *limite
+		entrada["orcamentoUsd"] = *orcamento
 		atributos["Etapa"], atributos["Story"] = "implementacao", story
 	}
 	if _, err := cliente.IniciarWorkflow(ctx, id, tipo, entrada, atributos); err != nil {

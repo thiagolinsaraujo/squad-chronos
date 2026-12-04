@@ -17,6 +17,7 @@ chronos perfil detectar <repo> [--gravar]   # sugere o .chronos/projeto.yaml de 
 chronos perfil validar <repo>
 chronos bmad idioma <repo>                  # aplica o idioma da squad no BMAD do produto
 chronos fabrica onboarding|planejar|sprint|story <repo>   # inicia workflows da fábrica
+chronos fabrica sprint|story <repo> --orcamento <usd>      # teto de custo por story; atingido, pausa para decisão
 chronos fabrica estado|decidir|rotear <id>  # acompanha, decide uma pausa humana, troca a fila
 chronos fabrica pendentes                   # execuções que esperam decisão
 ```

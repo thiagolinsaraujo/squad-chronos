@@ -67,6 +67,11 @@ Toda pausa humana é a etapa `aguardando-humano` com uma pendência que lista as
 4. **Revisão:** `bmad-code-review` em outra CLI, só com gates verdes. O revisor não altera o repositório. Achados `patch` voltam para a implementação; `decision-needed` pausa para uma pessoa; `defer` vira trabalho adiado.
 5. **Integração:** o ramo incorpora o branch base. Se a base trouxe commits, os gates rodam de novo antes da entrega. Conflito pausa para uma pessoa.
 6. **Escalonamento:** no limite de iterações, quando a IA bloqueia e quando a CLI falha, o workflow pausa. `retomar` concede novas iterações e leva o comentário ao prompt; `aprovar` segue com o que existe; `devolver` encerra com a etapa `devolvida`.
+   - **Orçamento de custo:** com `orcamentoUsd` na entrada da story (ou da sprint, que o repassa), o workflow soma o custo de cada execução de CLI. Antes de uma nova implementação, correção ou revisão, se o gasto atingiu o teto, pausa com o motivo `fabrica.motivo.orcamento` e o detalhe `gasto/teto USD`. As opções são só `retomar`, que soma mais um teto do mesmo valor, e `devolver`; não há `aprovar`, porque integraria código que não passou pelos gates nem pela revisão. O limite de iterações não muda. Zero é sem teto. Só conta o custo que a CLI informa: execuções no Codex e no Gemini não somam.
+     - Execuções que falham ou que o SDK repete (`FalhaDaCLI`, timeout, heartbeat) não trazem consumo, e o custo delas não conta. É o mesmo limite das métricas de IA.
+     - O teto vale por execução do workflow: iniciar de novo uma story devolvida começa do zero.
+     - O comentário de `retomar` na pausa antes da revisão chega à próxima correção, não à revisão.
+     - Implante o worker antes do CLI: um worker antigo ignora `orcamentoUsd` e roda sem teto.
 
 A etapa `falhou` fica para o que não tem conserto por decisão humana dentro do workflow: entrada inválida, perfil ausente ou inválido.
 

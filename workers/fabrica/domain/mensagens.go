@@ -7,6 +7,7 @@ const (
 	MotivoConflito         = "fabrica.motivo.conflito"
 	MotivoIntegracao       = "fabrica.motivo.integracao"
 	MotivoLimite           = "fabrica.motivo.limite"
+	MotivoOrcamento        = "fabrica.motivo.orcamento"
 	MotivoIA               = "fabrica.motivo.ia"
 	MotivoBloqueada        = "fabrica.motivo.bloqueada"
 	MotivoRevisaoBloqueada = "fabrica.motivo.revisao_bloqueada"

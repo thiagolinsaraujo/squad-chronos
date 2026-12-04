@@ -107,7 +107,7 @@ func rodarSprint(x *execucao, in domain.EntradaSprint, res *domain.ResultadoSpri
 		filho := domain.EntradaStory{
 			Contexto: in.Contexto, Story: s.ID, Titulo: s.Titulo, PastaSpec: s.PastaSpec, ArquivoSpec: s.ArquivoSpec,
 			ArquivoSprint: s.ArquivoSprint, Instrucoes: s.Instrucoes, Roteamento: x.estado.Roteamento,
-			LimiteIteracoes: in.LimiteIteracoes, Integracao: in.Integracao,
+			LimiteIteracoes: in.LimiteIteracoes, Integracao: in.Integracao, OrcamentoUSD: in.OrcamentoUSD,
 		}
 		x.evento(domain.EventoStoryDespachada, s.ID)
 		var r domain.ResultadoStory

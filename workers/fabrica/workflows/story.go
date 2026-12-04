@@ -90,7 +90,7 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 		fase        = faseImplementar
 		modo        = modoInicial
 		iteracao    = 0
-		orcamento   = limite
+		limiteAtual = limite
 		problema    string // saída dos gates ou achados da revisão, para a correção
 		orientacao  string // instrução da pessoa que retomou a story
 		arquivoSpec = in.ArquivoSpec
@@ -98,6 +98,8 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 		revisada    bool
 		verificada  bool // a primeira verificação já aconteceu (métrica de primeira passada)
 		adiados     []domain.ItemAdiado
+		gasto       float64           // custo em USD das execuções de CLI da story (só as que informam custo)
+		teto        = in.OrcamentoUSD // zero ou negativo: sem teto
 	)
 	devolver := func(motivo string) error {
 		res.Etapa, res.Motivo, res.Iteracoes, res.Adiados = domain.EtapaDevolvida, motivo, iteracao, adiados
@@ -108,17 +110,41 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 		d, err := x.aguardar(domain.Pendencia{Motivo: motivo, Detalhe: detalhe, Opcoes: opcoes})
 		if err == nil && d.Acao == domain.AcaoRetomar {
 			orientacao = d.Comentario
-			if orcamento <= iteracao {
-				orcamento = iteracao + limite
+			if limiteAtual <= iteracao {
+				limiteAtual = iteracao + limite
 			}
 		}
 		return d, err
 	}
 
+	// conferirOrcamento roda antes de cada nova execução de IA. Com o teto atingido, pausa até uma pessoa
+	// decidir: `retomar` soma mais um teto inteiro e segue; `devolver` encerra a story (devolveu = true).
+	// Sem `aprovar`: integraria código que não passou pelos gates nem pela revisão. Não mexe no limite
+	// de iterações. Sem teto (OrcamentoUSD zero), nunca pausa: execuções antigas seguem idênticas no replay.
+	conferirOrcamento := func() (devolveu bool, err error) {
+		for domain.OrcamentoEsgotado(gasto, teto) {
+			d, err := x.aguardar(domain.Pendencia{
+				Motivo: domain.MotivoOrcamento, Detalhe: domain.DetalheOrcamento(gasto, teto),
+				Opcoes: []string{domain.AcaoRetomar, domain.AcaoDevolver},
+			})
+			if err != nil {
+				return false, err
+			}
+			if d.Acao == domain.AcaoDevolver {
+				return true, nil
+			}
+			if d.Comentario != "" {
+				orientacao = d.Comentario
+			}
+			teto += in.OrcamentoUSD
+		}
+		return false, nil
+	}
+
 	for fase != faseFim {
 		switch fase {
 		case faseImplementar:
-			if iteracao >= orcamento {
+			if iteracao >= limiteAtual {
 				d, err := escalar(domain.MotivoLimite, problema, domain.AcaoRetomar, domain.AcaoAprovar, domain.AcaoDevolver)
 				if err != nil {
 					return err
@@ -132,8 +158,13 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 					continue
 				}
 			}
+			if devolveu, err := conferirOrcamento(); err != nil {
+				return err
+			} else if devolveu {
+				return devolver(domain.MotivoOrcamento)
+			}
 			iteracao++
-			x.estado.Iteracao, x.estado.Limite = iteracao, orcamento
+			x.estado.Iteracao, x.estado.Limite = iteracao, limiteAtual
 			fila := filaImpl()
 			if err := t.preparar(fila); err != nil {
 				return err
@@ -155,6 +186,7 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 			var r domain.ResultadoSkill
 			errImpl := x.chamar(opIA, fila, domain.AtividadeExecutarSkill, entrada, &r)
 			x.medirIA(fila, r, errImpl)
+			gasto += domain.CustoDoConsumo(r.Consumo)
 			if err := errImpl; err != nil {
 				if temporal.IsCanceledError(err) {
 					return err
@@ -223,7 +255,7 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 				// Reverificação depois de incorporar a base: a revisão já aconteceu.
 				x.evento(domain.EventoGatesVerdes, "")
 				fase = faseIntegrar
-			case novaRevisao && arquivoSpec != "" && iteracao < orcamento:
+			case novaRevisao && arquivoSpec != "" && iteracao < limiteAtual:
 				x.evento(domain.EventoGatesVerdes, "")
 				novaRevisao, modo, fase = false, modoNovaRevisao, faseImplementar
 			default:
@@ -232,6 +264,11 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 			}
 
 		case faseRevisar:
+			if devolveu, err := conferirOrcamento(); err != nil {
+				return err
+			} else if devolveu {
+				return devolver(domain.MotivoOrcamento)
+			}
 			fila := filaRev()
 			x.etapa(domain.EtapaRevisao, domain.EventoRevisando, fila)
 			if err := t.preparar(fila); err != nil {
@@ -243,6 +280,7 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 				Prompt: domain.PromptRevisao(cli(fila), in, arquivoSpec, t.wt.CommitBase),
 			}, &r)
 			x.medirIA(fila, r, errRev)
+			gasto += domain.CustoDoConsumo(r.Consumo)
 			if errRev != nil && temporal.IsCanceledError(errRev) {
 				return errRev
 			}
