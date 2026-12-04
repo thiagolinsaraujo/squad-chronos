@@ -4,17 +4,18 @@
 <div class="fixed anim" style="--i:0">
 <p class="label">FIXO EM TODA A FÁBRICA</p>
 <div class="boxes">
-<div class="box"><h3>Papéis BMAD</h3><p>Personas e skills</p></div>
-<div class="box"><h3>Workflows Temporal</h3><p>Fases, iterações e escalonamento</p></div>
-<div class="box"><h3>Gates de qualidade</h3><p>Os mesmos nomes em todo pacote</p></div>
+<div class="box"><h3>Papéis BMAD</h3></div>
+<div class="box"><h3>Workflows Temporal</h3></div>
+<div class="box"><h3>Gates de qualidade</h3></div>
 </div>
 </div>
 <div class="link anim" style="--i:1"><x-shape kind="arrow-up" style="background:#0F766E"></x-shape><p>Cada produto entra com contexto e comandos</p></div>
 <div class="ctx">
-<div class="card anim" style="--i:2"><p class="path">.chronos/projeto.yaml</p><p class="text">Componentes, ecossistema e arquitetura do produto</p></div>
-<div class="card anim" style="--i:3"><p class="path">docs/ecossistemas/</p><p class="text">Comandos de gate, convenções e checklist por stack</p></div>
-<div class="card anim" style="--i:4"><p class="path">docs/arquitetura/padroes.md</p><p class="text">Catálogo de arquiteturas e regra de escolha</p></div>
+<div class="card anim" style="--i:2"><p class="path">.chronos/projeto.yaml</p><p class="text">O que o produto é</p></div>
+<div class="card anim" style="--i:3"><p class="path">docs/ecossistemas/</p><p class="text">Como testar e construir</p></div>
+<div class="card anim" style="--i:4"><p class="path">docs/arquitetura/padroes.md</p><p class="text">Como estruturar</p></div>
 </div>
-<p class="punch">Suportar uma stack nova é criar um pacote, não mudar workflow.</p>
-<aside>Este é o ADR 0004. Nenhum workflow decide com base em linguagem. O onboarding copia os pacotes usados para dentro do repositório do produto, então atualizar um pacote na fábrica não altera produtos em andamento: a atualização vira uma story no produto. Monorepos e projetos poliglotas declaram vários componentes, cada um com ecossistema e arquitetura próprios.</aside>
+<div class="spacer"></div>
+<p class="punch anim" style="--i:5">Suportar uma stack nova é criar um pacote, não mudar workflow.</p>
+<aside>Este é o ADR 0004. Fixo em toda a fábrica: os papéis BMAD (personas e skills), os workflows Temporal (fases, iterações e escalonamento) e os gates de qualidade, com os mesmos nomes em todo pacote. Cada produto declara componentes, ecossistema e arquitetura em .chronos/projeto.yaml; os pacotes de docs/ecossistemas trazem comandos de gate, convenções e checklist por stack; e docs/arquitetura/padroes.md é o catálogo de arquiteturas com a regra de escolha. Nenhum workflow decide com base em linguagem. O onboarding copia os pacotes usados para dentro do repositório do produto, então atualizar um pacote na fábrica não altera produtos em andamento: a atualização vira uma story no produto. Monorepos e projetos poliglotas declaram vários componentes, cada um com ecossistema e arquitetura próprios.</aside>
 </section>

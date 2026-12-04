@@ -299,3 +299,26 @@ section.afirmacao { justify-content: center; }
 .afirmacao .tres .hl { color: var(--accent); }
 .afirmacao .regua { width: 160px; height: 6px; background: var(--amber); border-radius: 3px; margin: 56px 0 40px; }
 .afirmacao .def2 { width: 1320px; font-size: 32px; line-height: 1.5; color: var(--body); }
+
+/* Painel: as perguntas em destaque */
+.abas5.perguntas .card { justify-content: space-between; padding: 40px 32px; }
+.abas5.perguntas .q { font-family: 'Space Grotesk', Georgia, sans-serif; font-size: 48px; line-height: 1.15; font-weight: 600; color: var(--ink); }
+
+/* Encerramento: afirmação em fundo escuro */
+.dark.afirmacao .tres .hl { color: var(--accent-dark); }
+.dark.afirmacao .def2 { color: var(--muted-dark); }
+.abas5.perguntas .n { font-family: 'Space Grotesk', Georgia, sans-serif; font-size: 160px; line-height: 1; font-weight: 300; color: var(--accent); opacity: .35; }
+.abas5.perguntas .num { margin-bottom: 16px; }
+
+/* Arquitetura: escala maior e frase final ancorada embaixo */
+#arquitetura .fixed { padding: 40px 48px; gap: 28px; }
+#arquitetura .fixed .box { padding: 40px 32px; }
+#arquitetura .fixed .box h3 { font-size: 40px; }
+#arquitetura .link { padding: 20px 48px; }
+#arquitetura .link p { font-size: 28px; }
+#arquitetura .ctx .card { padding: 36px 36px; gap: 12px; }
+#arquitetura .ctx .text { font-size: 32px; }
+#arquitetura .punch { margin-top: 0; font-family: 'Space Grotesk', Georgia, sans-serif; font-size: 44px; line-height: 1.25; }
+#arquitetura .fixed .box { padding: 32px; }
+#arquitetura .punch { margin-top: 40px; }
+.abas5.perguntas .q { min-height: 166px; }

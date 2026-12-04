@@ -1,13 +1,12 @@
 <section id="painel" class="alt">
 <p class="eyebrow">MEDIÇÃO</p>
-<h2 class="title">O painel mede a squad inteira</h2>
-<div class="abas5 encher">
-<div class="card anim" style="--i:0"><p class="num">1</p><h3>Quadro</h3><p class="big">Cada execução na sua etapa, ao vivo.</p><p class="pergunta">Onde está cada story?</p></div>
-<div class="card anim" style="--i:1"><p class="num">2</p><h3>Fluxo</h3><p class="big">Lead time, tempo por etapa e espera humana.</p><p class="pergunta">Onde a story espera?</p></div>
-<div class="card anim" style="--i:2"><p class="num">3</p><h3>Saúde</h3><p class="big">Servidor e workers: filas, falhas e vagas.</p><p class="pergunta">A fábrica está de pé?</p></div>
-<div class="card anim" style="--i:3"><p class="num">4</p><h3>IA</h3><p class="big">Custo e tokens por CLI, modelo e etapa.</p><p class="pergunta">Quanto custa?</p></div>
-<div class="card anim" style="--i:4"><p class="num">5</p><h3>Qualidade</h3><p class="big">Primeira passada, gates e achados.</p><p class="pergunta">Está melhorando?</p></div>
+<h2 class="title">Cinco abas, cinco perguntas</h2>
+<div class="abas5 encher perguntas">
+<div class="card anim" style="--i:0"><p class="n">1</p><div><p class="num">QUADRO</p><p class="q">Onde está cada story?</p></div></div>
+<div class="card anim" style="--i:1"><p class="n">2</p><div><p class="num">FLUXO</p><p class="q">Onde a story espera?</p></div></div>
+<div class="card anim" style="--i:2"><p class="n">3</p><div><p class="num">SAÚDE</p><p class="q">A fábrica está de pé?</p></div></div>
+<div class="card anim" style="--i:3"><p class="n">4</p><div><p class="num">IA</p><p class="q">Quanto custa?</p></div></div>
+<div class="card anim" style="--i:4"><p class="n">5</p><div><p class="num">QUALIDADE</p><p class="q">Está melhorando?</p></div></div>
 </div>
-<p class="rodape-nota anim" style="--i:5">As métricas saem dos workflows e do <span class="mono">/metrics</span> do worker. Nenhum rótulo leva dado pessoal.</p>
-<aside>Cada aba responde a uma pergunta que a liderança vai fazer: onde está cada story, onde ela espera, se a fábrica está de pé, quanto custa em IA e se a qualidade está melhorando. Os nomes das métricas chronos_* são contrato (emenda ao ADR 0006). Tokens e custo vêm do JSON de cada execução da CLI. A telemetria OpenTelemetry do Claude Code ficou desligada porque mandaria e-mail e IDs da conta. Para ver com dados de exemplo: chronos painel --demo.</aside>
+<aside>Cada aba do painel responde a uma pergunta que a liderança vai fazer. Quadro: cada execução na sua etapa, ao vivo. Fluxo: lead time, tempo por etapa e espera humana. Saúde: servidor e workers, com filas, falhas e vagas. IA: custo e tokens por CLI, modelo e etapa, lidos do JSON de cada execução. Qualidade: primeira passada verde, gates vermelhos e achados de revisão. As métricas saem dos workflows e do /metrics do worker, e os nomes chronos_* são contrato (emenda ao ADR 0006). Nenhum rótulo leva dado pessoal: por isso a telemetria OpenTelemetry do Claude Code ficou desligada, já que mandaria e-mail e IDs da conta. Para ver com dados de exemplo: chronos painel --demo.</aside>
 </section>
