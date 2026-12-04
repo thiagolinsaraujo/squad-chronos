@@ -270,3 +270,78 @@ func TestStory16CaminhoDoSegundoComponente(t *testing.T) {
 	v, executou := verificar(t, componenteValido+segundo, "", "web")
 	exigirReprovacao(t, v, executou, i18n.T("fabrica.caminho_invalido", "web", "some"))
 }
+
+// A saída de um gate vermelho chega limpa (sem ANSI, progresso nem repetições) e cortada no limite.
+func TestGateVermelhoGuardaSaidaLimpa(t *testing.T) {
+	componente := `  - id: api
+    caminho: api
+    ecossistema: go
+    arquitetura: hexagonal
+    comandos:
+      instalar: "printf 'baixando 10%%\\rbaixando 100%%\\n'; for i in $(seq 1 900); do echo 'warn: repetido'; done; printf '\\033[31mFAIL TestX\\033[0m\\n'; exit 1"
+      formatar: "true"
+      lint: "true"
+      build: "true"
+      testar: "true"
+      seguranca: "true"
+`
+	v, _ := verificar(t, componente, "")
+	var saida string
+	for _, g := range v.Gates {
+		if g.Gate == "instalar" {
+			saida = g.Saida
+		}
+	}
+	for _, esperado := range []string{"baixando 100%", "warn: repetido (repeated 900 times)", "FAIL TestX"} {
+		if !strings.Contains(saida, esperado) {
+			t.Errorf("a saída deveria conter %q: %q", esperado, saida)
+		}
+	}
+	if strings.Contains(saida, "\x1b") || strings.Contains(saida, "\r") || strings.Contains(saida, "baixando 10%\n") {
+		t.Errorf("a saída deveria vir limpa: %q", saida)
+	}
+	if len(saida) > limiteSaidaGate+len("…") {
+		t.Errorf("saída com %d bytes, acima do limite de %d", len(saida), limiteSaidaGate)
+	}
+}
+
+// Saída que continua grande depois da limpeza: o corte guarda o fim, onde fica o resumo da falha.
+func TestGateVermelhoCortaASaidaLimpaNoLimite(t *testing.T) {
+	componente := `  - id: api
+    caminho: api
+    ecossistema: go
+    arquitetura: hexagonal
+    comandos:
+      instalar: "for i in $(seq 1 3000); do echo 'linha distinta '$i; done; echo 'FAIL TestX'; exit 1"
+      formatar: "true"
+      lint: "true"
+      build: "true"
+      testar: "true"
+      seguranca: "true"
+`
+	v, _ := verificar(t, componente, "")
+	var saida string
+	for _, g := range v.Gates {
+		if g.Gate == "instalar" {
+			saida = g.Saida
+		}
+	}
+	if !strings.HasPrefix(saida, "…") || !strings.HasSuffix(strings.TrimSpace(saida), "FAIL TestX") {
+		t.Errorf("deveria começar com … e terminar no resumo da falha: %.80q … %.80q", saida, saida[max(len(saida)-80, 0):])
+	}
+	if len(saida) > limiteSaidaGate+len("…") {
+		t.Errorf("saída com %d bytes, acima do limite de %d", len(saida), limiteSaidaGate)
+	}
+	if strings.HasPrefix(saida, "…inha") || strings.HasPrefix(saida, "…nha") {
+		t.Errorf("a primeira linha cortada deveria ter saído: %.60q", saida)
+	}
+}
+
+func TestSemLinhaCortada(t *testing.T) {
+	if got := semLinhaCortada("…[0m resto\nlinha boa"); got != "…\nlinha boa" {
+		t.Errorf("deveria tirar o pedaço de linha: %q", got)
+	}
+	if got := semLinhaCortada("inteira\nsegunda"); got != "inteira\nsegunda" {
+		t.Errorf("saída sem corte não muda: %q", got)
+	}
+}

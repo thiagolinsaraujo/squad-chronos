@@ -218,7 +218,7 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 			switch {
 			case !v.Aprovado:
 				x.evento(domain.EventoGatesVermelhos, gatesVermelhos(v))
-				problema, modo, fase = domain.ContextoGates(v), modoCorrecao, faseImplementar
+				problema, modo, fase = contextoGates(x.ctx, v), modoCorrecao, faseImplementar
 			case revisada:
 				// Reverificação depois de incorporar a base: a revisão já aconteceu.
 				x.evento(domain.EventoGatesVerdes, "")
@@ -354,6 +354,18 @@ func juntarAdiados(atuais []domain.ItemAdiado, story string, novos []domain.Item
 		}
 	}
 	return atuais
+}
+
+// versaoContextoGates marca a troca do resumo de gates do prompt de correção (orçamento por gate).
+const versaoContextoGates = "contexto-gates-por-gate"
+
+// contextoGates escolhe o resumo de gates pela versão da execução: as iniciadas antes da troca
+// mantêm o resumo antigo, para o replay produzir o mesmo prompt.
+func contextoGates(ctx workflow.Context, v domain.SaidaVerificacoes) string {
+	if workflow.GetVersion(ctx, versaoContextoGates, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		return domain.ContextoGatesLegado(v)
+	}
+	return domain.ContextoGates(v)
 }
 
 // gatesVermelhos lista `componente/gate` dos gates obrigatórios que falharam.

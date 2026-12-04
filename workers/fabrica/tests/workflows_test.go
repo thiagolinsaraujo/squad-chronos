@@ -3,6 +3,7 @@
 package tests
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/workflow"
 
 	"squad-chronos/workers/fabrica/activities"
 	"squad-chronos/workers/fabrica/domain"
@@ -130,6 +132,58 @@ func TestStoryGateVermelhoVoltaParaImplementacaoComASaida(t *testing.T) {
 	require.Equal(t, domain.EtapaConcluida, res.Etapa)
 	require.Equal(t, 2, res.Iteracoes)
 	env.AssertExpectations(t)
+}
+
+// cincoGatesVermelhos tem saídas cheias: juntas, passam do orçamento do contexto de correção.
+func cincoGatesVermelhos() domain.SaidaVerificacoes {
+	v := domain.SaidaVerificacoes{Componentes: []string{"api"}}
+	for _, g := range []string{"formatar", "lint", "tipos", "build", "testar"} {
+		v.Gates = append(v.Gates, domain.ResultadoGate{Componente: "api", Gate: g, Comando: "make " + g, Obrigatorio: true,
+			Status: domain.GateFalhou, Saida: strings.Repeat("x", 4000) + "\nerro-de-" + g})
+	}
+	return v
+}
+
+// correcaoComGates roda uma story com cinco gates vermelhos e devolve o prompt da correção.
+func correcaoComGates(t *testing.T, versao workflow.Version) string {
+	env := ambiente(t)
+	env.OnGetVersion("contexto-gates-por-gate", workflow.DefaultVersion, 1).Return(versao)
+	var prompt string
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, mock.MatchedBy(func(in domain.EntradaSkill) bool {
+		return in.Skill == domain.SkillBuildAuto && strings.Contains(in.Prompt, "spec folder: specs/x")
+	})).Return(feito, nil).Once()
+	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(cincoGatesVermelhos(), nil).Once()
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, mock.MatchedBy(func(in domain.EntradaSkill) bool {
+		return in.Skill == domain.SkillBuildAuto && strings.HasPrefix(in.Prompt, "/bmad-build-auto Fix story")
+	})).Return(func(_ context.Context, in domain.EntradaSkill) (domain.ResultadoSkill, error) {
+		prompt = in.Prompt
+		return domain.ResultadoSkill{Status: domain.StatusConcluido, Origem: "saida"}, nil
+	}).Once()
+	env.OnActivity(domain.AtividadeExecutarVerificacoes, mock.Anything, mock.Anything).Return(verde, nil).Once()
+	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, skill(domain.SkillCodeReview)).Return(aprovada, nil).Once()
+	env.ExecuteWorkflow(domain.WorkflowStory, entradaStory())
+	require.NoError(t, env.GetWorkflowError())
+	env.AssertExpectations(t)
+	return prompt
+}
+
+// Versão nova: com vários gates vermelhos, a correção recebe o cabeçalho e todos os gates.
+func TestStoryCorrecaoRecebeTodosOsGatesVermelhos(t *testing.T) {
+	prompt := correcaoComGates(t, 1)
+	_, contexto, ok := strings.Cut(prompt, "Quality gates that failed")
+	require.True(t, ok, "o cabeçalho dos gates deveria estar no prompt")
+	require.LessOrEqual(t, len("Quality gates that failed")+len(contexto), 12000+5*len("…"), "o contexto dos gates passou do orçamento")
+	for _, g := range []string{"formatar", "lint", "tipos", "build", "testar"} {
+		require.Contains(t, prompt, "erro-de-"+g, "o gate %s deveria chegar à correção", g)
+	}
+}
+
+// Execuções iniciadas antes da versão seguem com o resumo antigo, para o replay produzir o mesmo prompt.
+func TestStoryCorrecaoLegadaMantemOResumoAntigo(t *testing.T) {
+	prompt := correcaoComGates(t, workflow.DefaultVersion)
+	require.NotContains(t, prompt, "Quality gates that failed")
+	require.NotContains(t, prompt, "erro-de-formatar")
+	require.Contains(t, prompt, "gate `testar`")
 }
 
 // Story 1.6: a recusa do plano segue o caminho de gate vermelho e não chega à revisão nem à integração.

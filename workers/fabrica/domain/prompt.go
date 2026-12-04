@@ -118,10 +118,87 @@ const OnCompleteBuildAuto = `If the environment variable ` + VariavelResultado +
 
 const limiteContexto = 12000
 
-// ContextoGates resume os gates que falharam para o prompt de correção.
+const cabecalhoGates = "Quality gates that failed (the pipeline runs them again after your fix):\n"
+
+// ContextoGates resume os gates que falharam para o prompt de correção. O cabeçalho fica sempre, e o
+// orçamento é dividido entre os gates vermelhos: cada um guarda a cauda da própria saída, então nenhum
+// gate some quando vários falham ao mesmo tempo. O que um gate curto não usa vai para os outros.
 func ContextoGates(v SaidaVerificacoes) string {
+	var falhos []ResultadoGate
+	for _, g := range v.Gates {
+		if g.Status == GateFalhou && g.Obrigatorio {
+			falhos = append(falhos, g)
+		}
+	}
 	var b strings.Builder
-	b.WriteString("Quality gates that failed (the pipeline runs them again after your fix):\n")
+	b.WriteString(cabecalhoGates)
+	titulos := make([]string, len(falhos))
+	usado := len(cabecalhoGates)
+	for i, g := range falhos {
+		titulos[i] = "\n### component `" + g.Componente + "`, gate `" + g.Gate + "`\ncommand: " + Cauda(g.Comando, 300) + "\noutput (tail):\n"
+		usado += len(titulos[i]) + 1
+	}
+	if usado > limiteContexto {
+		return contextoSoTitulos(&b, falhos, titulos)
+	}
+	cotas := dividirOrcamento(falhos, limiteContexto-usado)
+	for i, g := range falhos {
+		b.WriteString(titulos[i] + Cauda(g.Saida, cotas[i]) + "\n")
+	}
+	return b.String()
+}
+
+// dividirOrcamento reparte `total` bytes entre as saídas: quem cabe na cota igual leva tudo, e a sobra
+// é dividida de novo entre os demais, até ninguém mais caber inteiro.
+func dividirOrcamento(falhos []ResultadoGate, total int) []int {
+	cotas := make([]int, len(falhos))
+	pendentes := make([]int, 0, len(falhos))
+	for i := range falhos {
+		pendentes = append(pendentes, i)
+	}
+	for len(pendentes) > 0 {
+		cota := total / len(pendentes)
+		var restantes []int
+		for _, i := range pendentes {
+			if n := len(falhos[i].Saida); n <= cota {
+				cotas[i], total = n, total-n
+			} else {
+				restantes = append(restantes, i)
+			}
+		}
+		if len(restantes) == len(pendentes) {
+			for _, i := range restantes {
+				cotas[i] = cota
+			}
+			break
+		}
+		pendentes = restantes
+	}
+	return cotas
+}
+
+// contextoSoTitulos é o caso extremo em que nem os títulos cabem: entram os que cabem, e os demais
+// são nomeados numa linha, para a correção saber quais gates ainda falham.
+func contextoSoTitulos(b *strings.Builder, falhos []ResultadoGate, titulos []string) string {
+	for i := range falhos {
+		if b.Len()+len(titulos[i])+1 > limiteContexto {
+			nomes := make([]string, 0, len(falhos)-i)
+			for _, g := range falhos[i:] {
+				nomes = append(nomes, g.Componente+"/"+g.Gate)
+			}
+			b.WriteString("\nAlso failed (output omitted): " + Cauda(strings.Join(nomes, ", "), 2000) + "\n")
+			break
+		}
+		b.WriteString(titulos[i] + "\n")
+	}
+	return b.String()
+}
+
+// ContextoGatesLegado é o resumo anterior, com um corte só no texto inteiro. Fica só para o ramo
+// workflow.DefaultVersion de execuções iniciadas antes da versão "contexto-gates-por-gate".
+func ContextoGatesLegado(v SaidaVerificacoes) string {
+	var b strings.Builder
+	b.WriteString(cabecalhoGates)
 	for _, g := range v.Gates {
 		if g.Status != GateFalhou || !g.Obrigatorio {
 			continue

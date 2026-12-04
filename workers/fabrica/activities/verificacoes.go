@@ -71,14 +71,14 @@ func (a *Atividades) ExecutarVerificacoes(ctx context.Context, in domain.Entrada
 			}
 			nome, args := adapters.Shell(g.Comando)
 			saida, err := adapters.Rodar(ctx, adapters.Execucao{
-				Dir: filepath.Clean(dir), Nome: nome, Args: args, LimiteSaida: 4000,
+				Dir: filepath.Clean(dir), Nome: nome, Args: args, LimiteSaida: limiteBrutoGate,
 				Env:   []string{"CI=true"},
 				Pulso: func(d time.Duration) { pulso(ctx, g.Componente, g.Gate, int(d.Seconds())) },
 			})
 			if err != nil {
 				return out, err
 			}
-			r.DuracaoMs, r.Saida = saida.Duracao.Milliseconds(), saida.Saida
+			r.DuracaoMs, r.Saida = saida.Duracao.Milliseconds(), domain.Cauda(domain.LimparSaida(semLinhaCortada(saida.Saida)), limiteSaidaGate)
 			r.Status = domain.GateOK
 			if saida.Codigo != 0 {
 				r.Status = domain.GateFalhou
@@ -93,6 +93,25 @@ func (a *Atividades) ExecutarVerificacoes(ctx context.Context, in domain.Entrada
 		pulso(ctx, g.Componente, g.Gate, r.Status)
 	}
 	return out, nil
+}
+
+// A saída de um gate vermelho vai para o histórico e para o prompt de correção. Guarda-se uma cauda
+// bruta maior, limpa de ANSI, progresso e repetições, e só então cortada: mais conteúdo útil no mesmo espaço.
+const (
+	limiteBrutoGate = 16000
+	limiteSaidaGate = 4000
+)
+
+// semLinhaCortada tira a primeira linha de uma cauda cortada no meio: ela costuma ser um pedaço de
+// linha ou de sequência ANSI, que a limpeza não reconhece.
+func semLinhaCortada(s string) string {
+	if !strings.HasPrefix(s, "…") {
+		return s
+	}
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return "…" + s[i:]
+	}
+	return s
 }
 
 // problemasDoPlano lista o que impede um plano de gates completo: erros do perfil e componentes pedidos que não existem.

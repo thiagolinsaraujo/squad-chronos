@@ -75,3 +75,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-metricas-6-abas-painel.md`
   summary: O selo das abas Saúde, IA e Qualidade só atualiza com a aba aberta; e o JS do painel não tem testes que o executem.
   evidence: carregarMetricas só roda para a vista ativa; o repositório não tem runner de JS (o node local está quebrado).
+- source_spec: `_bmad-output/implementation-artifacts/spec-tokens-1-retorno-de-gate.md`
+  summary: Exportar um histórico real de story com gate vermelho para `tests/testdata/`, para o replay cobrir o ramo da versão `contexto-gates-por-gate`.
+  evidence: os históricos atuais (`story.json`) só têm gates verdes, então o replay passa pelo `GetVersion` sem exercitar nenhum dos dois ramos. Os ramos são cobertos pelos testes de workflow com `OnGetVersion`.
