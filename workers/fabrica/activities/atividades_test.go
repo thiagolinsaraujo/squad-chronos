@@ -229,6 +229,37 @@ printf '{"status":"done","summary":"feito","spec_file":"specs/s.md","followup_re
 		if existe(filepath.Join(wt.Caminho, "rodou.txt")) {
 			t.Error("com resultado já gravado, a CLI não deveria rodar de novo")
 		}
+		if !r.Reaproveitado || len(r.Consumo) != 0 {
+			t.Errorf("reaproveitado sem consumo guardado vem marcado e sem consumo: %+v", r)
+		}
+	})
+
+	t.Run("reaproveitado com consumo guardado", func(t *testing.T) {
+		cliFalsa(t, `echo rodou > rodou2.txt`)
+		in := domain.EntradaSkill{Worktree: wt.Caminho, Skill: "bmad-prd", Prompt: "p4"}
+		arq := arquivoResultado(ctx, in)
+		escrever(t, wt.Caminho, strings.TrimPrefix(arq, wt.Caminho+string(filepath.Separator)), `{"status":"done"}`)
+		guardarConsumo(arq, []domain.ConsumoIA{{Modelo: "claude-opus-5-5", TokensSaida: 5}}, 2, 900)
+		r, err := a.ExecutarSkill(ctx, in)
+		if err != nil || !r.Reaproveitado || r.DuracaoSegundos != 900 || r.Turnos != 2 || len(r.Consumo) != 1 || r.Consumo[0].TokensSaida != 5 {
+			t.Fatalf("r = %+v, err = %v", r, err)
+		}
+		if existe(arq + sufixoConsumo) {
+			t.Error("o consumo guardado deve ser apagado depois de lido")
+		}
+	})
+
+	t.Run("consumo da saída", func(t *testing.T) {
+		cliFalsa(t, `printf '{"status":"done"}' > "$CHRONOS_RESULTADO"
+printf '{"type":"result","num_turns":3,"modelUsage":{"claude-opus-5-5[1m]":{"inputTokens":12,"outputTokens":34,"cacheReadInputTokens":56,"cacheCreationInputTokens":78,"costUSD":0.25,"canonicalModel":"claude-opus-5-5"}}}'`)
+		r, err := a.ExecutarSkill(ctx, domain.EntradaSkill{Worktree: wt.Caminho, Skill: "bmad-prd", Prompt: "p3 " + domain.MarcadorResultado})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []domain.ConsumoIA{{Modelo: "claude-opus-5-5", TokensEntrada: 12, TokensSaida: 34, TokensCacheLeitura: 56, TokensCacheEscrita: 78, CustoUSD: 0.25}}
+		if r.Turnos != 3 || len(r.Consumo) != 1 || r.Consumo[0] != want[0] {
+			t.Errorf("consumo = %+v, turnos = %d", r.Consumo, r.Turnos)
+		}
 	})
 }
 

@@ -26,6 +26,7 @@ docker run --rm --network chronos_default \
 - `--orquestracao=false` nos workers de IA; a fila `chronos-orquestracao` fica em um processo sem credenciais. Sem CLIs de IA no PATH e sem `--filas`, o worker atende só os workflows.
 - O repositório do produto entra como URL Git na entrada dos workflows: o worker clona em `CHRONOS_HOME/repos`. Workers em máquinas diferentes se encontram pelo remoto (`origin`), então a integração é por pull request.
 - O volume em `CHRONOS_HOME` preserva clones e worktrees entre reinícios; uma activity repetida reencontra o trabalho.
+- Métricas: dentro do container, o padrão `127.0.0.1:8236` não é alcançável de fora. Use `-e CHRONOS_METRICAS=0.0.0.0:8236` (dentro do container isso não abre a porta no host, a menos que você publique com `-p`) e acrescente o container como alvo do job `chronos-worker` no Prometheus (ex.: `chronos-worker-claude:8236` na mesma rede). Vazio desliga.
 
 ## Outro ecossistema
 

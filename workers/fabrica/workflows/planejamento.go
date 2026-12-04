@@ -71,6 +71,7 @@ func rodarPlanejamento(x *execucao, in domain.EntradaPlanejamento, res *domain.R
 				Worktree: t.wt.Caminho, Skill: p.Skill,
 				Prompt: domain.PromptPlanejamento(cli(fila), p.Skill, in.Briefing, ajustes),
 			}, &r)
+			x.medirIA(fila, r, errIA)
 			if errIA != nil && temporal.IsCanceledError(errIA) {
 				return errIA
 			}

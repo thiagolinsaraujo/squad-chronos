@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -33,8 +34,13 @@ func (a *Atividades) ExecutarSkill(ctx context.Context, in domain.EntradaSkill) 
 	}
 	arquivo := arquivoResultado(ctx, in)
 	if r, ok := a.lerArquivoResultado(in, arquivo); ok {
+		// A tentativa anterior rodou a CLI e caiu antes de devolver: ela nunca chegou ao workflow,
+		// então o consumo e a duração dela vêm do arquivo ao lado e contam agora.
+		r.Reaproveitado = true
+		r.Consumo, r.Turnos, r.DuracaoSegundos = lerConsumoGuardado(arquivo)
 		return r, nil
 	}
+	_ = os.Remove(arquivo + sufixoConsumo) // sobra de uma tentativa que falhou sem resultado
 
 	prompt := strings.ReplaceAll(in.Prompt, domain.MarcadorResultado, arquivo)
 	nome, args, stdin, err := adapters.ComandoCLI(a.CLI, prompt)
@@ -56,6 +62,9 @@ func (a *Atividades) ExecutarSkill(ctx context.Context, in domain.EntradaSkill) 
 	if err != nil {
 		return domain.ResultadoSkill{}, err
 	}
+	consumo, turnos := adapters.LerConsumo(a.CLI, saida.Saida)
+	guardarConsumo(arquivo, consumo, turnos, int(saida.Duracao.Seconds()))
+	defer os.Remove(arquivo + sufixoConsumo)
 
 	r, ok := a.lerArquivoResultado(in, arquivo)
 	if !ok {
@@ -78,7 +87,40 @@ func (a *Atividades) ExecutarSkill(ctx context.Context, in domain.EntradaSkill) 
 	r.CLI, r.CodigoSaida = a.CLI, saida.Codigo
 	r.DuracaoSegundos = int(saida.Duracao.Seconds())
 	r.FimDaSaida = domain.Cauda(saida.Saida, 3000)
+	r.Consumo, r.Turnos = consumo, turnos
 	return r, nil
+}
+
+// sufixoConsumo nomeia o arquivo, ao lado do resultado, com o consumo da execução da CLI.
+const sufixoConsumo = ".consumo"
+
+type consumoGuardado struct {
+	Consumo         []domain.ConsumoIA `json:"consumo,omitempty"`
+	Turnos          int                `json:"turnos,omitempty"`
+	DuracaoSegundos int                `json:"duracaoSegundos,omitempty"`
+}
+
+// guardarConsumo grava o consumo logo que a CLI termina, para a retentativa que reaproveitar o resultado.
+// Falha ao gravar só perde a métrica; não muda o resultado da story.
+func guardarConsumo(arquivo string, consumo []domain.ConsumoIA, turnos, duracao int) {
+	b, err := json.Marshal(consumoGuardado{Consumo: consumo, Turnos: turnos, DuracaoSegundos: duracao})
+	if err == nil {
+		_ = os.WriteFile(arquivo+sufixoConsumo, b, 0o644)
+	}
+}
+
+// lerConsumoGuardado devolve o consumo gravado pela tentativa anterior e apaga o arquivo. Sem arquivo, zeros.
+func lerConsumoGuardado(arquivo string) ([]domain.ConsumoIA, int, int) {
+	b, err := os.ReadFile(arquivo + sufixoConsumo)
+	if err != nil {
+		return nil, 0, 0
+	}
+	defer os.Remove(arquivo + sufixoConsumo)
+	var c consumoGuardado
+	if json.Unmarshal(b, &c) != nil {
+		return nil, 0, 0
+	}
+	return c.Consumo, c.Turnos, c.DuracaoSegundos
 }
 
 // arquivoResultado fica dentro do worktree (a sandbox das CLIs só deixa escrever ali), em pasta ignorada pelo Git.

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"html"
+	"regexp"
 	"squad-chronos/comum/i18n"
 )
 
@@ -110,5 +112,32 @@ func TestServidorDePontaAPonta(t *testing.T) {
 	resp.Body.Close()
 	if !strings.Contains(string(html), `lang="es-419"`) || !strings.Contains(string(html), "Panel de la squad") || !strings.Contains(string(html), "Esperando decisión") {
 		t.Errorf("página sem o idioma esperado")
+	}
+}
+
+// A página leva demo e os textos dos motivos na configuração: sem eles, o --demo não mostra exemplos
+// com as métricas desligadas e os motivos aparecem como código.
+func TestConfiguracaoDaPaginaTemDemoEMotivos(t *testing.T) {
+	painel := httptest.NewServer((&Servidor{Demo: true}).Handler())
+	defer painel.Close()
+	resp, err := http.Get(painel.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	m := regexp.MustCompile(`data-config="([^"]*)"`).FindSubmatch(b)
+	if m == nil {
+		t.Fatalf("página sem data-config")
+	}
+	var cfg struct {
+		Demo    bool              `json:"demo"`
+		Motivos map[string]string `json:"motivos"`
+	}
+	if err := json.Unmarshal([]byte(html.UnescapeString(string(m[1]))), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Demo || cfg.Motivos["fabrica.motivo.limite"] == "" || cfg.Motivos["fabrica.motivo.limite"] == "fabrica.motivo.limite" {
+		t.Errorf("config: demo=%v, motivo limite=%q", cfg.Demo, cfg.Motivos["fabrica.motivo.limite"])
 	}
 }

@@ -32,15 +32,15 @@ Detalhe operacional do refinamento com BDD e do pipeline de qualidade. As decis�
 | 8A | Ataque automatizado | `verificacao` | Nenhum achado bloqueante confirmado (ADR 0009) | Superfície exposta alterada ou risco alto |
 | 9 | Integração | `integracao` | Gates verdes no commit final, zero mutante pendente, zero achado de segurança bloqueante e cada cenário ligado a teste executado | Toda story |
 
-Entrega progressiva (canário e rollback) fica fora deste ADR, pois depende de ambiente de deploy.
+Entrega progressiva (canário e rollback) fica fora do ADR 0008, pois depende de ambiente de deploy.
 
 ## 3. Regras
 
 - **Segregação:** quem escreve os testes de aceitação não implementa, e quem implementa não revisa. Cada papel é uma execução separada.
 - **Vermelho válido:** falha por asserção. Erro de ambiente, de compilação ou teste pulado não conta. O `bmad-testarch-atdd` gera testes com `test.skip()` e precisa de override ou substituto.
 - **Testes protegidos:** testes de aceitação e seus fixtures têm hash registrado e não mudam na implementação.
-- **Teste de aceitação errado:** quem implementa pode contestar, nunca editar. O teste volta ao agente que o escreveu, que mantém ou corrige à luz do Gherkin aprovado. A correção precisa de aceite do revisor independente, comprova de novo o passo 3, recebe hash novo e conta no limite de gates. Se o errado for o Gherkin, a story volta ao PM.
-- **Teste executado:** gate de teste com zero teste executado, todos pulados ou sem contagem legível reprova, mesmo com código de saída 0.
+- **Teste de aceitação errado:** quem implementa pode contestar, nunca editar. O teste volta ao agente que o escreveu, que mantém ou corrige à luz do Gherkin aprovado. A correção precisa de aceite do revisor independente, passa de novo pelo passo 3, recebe hash novo e conta no limite de gates. Se o erro estiver no Gherkin, a story volta ao PM.
+- **Teste executado:** gate de teste reprova, mesmo com código de saída 0, quando nenhum teste é executado, todos são pulados ou a contagem é ilegível.
 - **Risco:** caminhos críticos do perfil definem o piso. O refinamento estima o risco e a fábrica o recalcula pelo diff a cada passagem no passo 5. Ele só sobe:
   - se virar médio ou alto, o passo 6 passa a valer;
   - se virar alto ou o diff revelar mudança de contrato, a story pausa para o tech lead aprovar design e ameaças (passo 2) antes de seguir;

@@ -406,6 +406,24 @@ type ResultadoSkill struct {
 	CodigoSaida     int    `json:"codigoSaida"`
 	DuracaoSegundos int    `json:"duracaoSegundos"`
 	FimDaSaida      string `json:"fimDaSaida,omitempty"`
+	// Consumo é o uso de tokens e custo lido da saída JSON da CLI, um item por modelo. Vazio quando
+	// a saída não traz o consumo ou não pôde ser lida (nunca é erro).
+	Consumo []ConsumoIA `json:"consumo,omitempty"`
+	// Turnos é o número de turnos informado pela CLI, quando ela informa.
+	Turnos int `json:"turnos,omitempty"`
+	// Reaproveitado diz que o resultado veio do arquivo de uma tentativa anterior: a CLI não rodou agora.
+	Reaproveitado bool `json:"reaproveitado,omitempty"`
+}
+
+// ConsumoIA é o consumo de um modelo numa execução de CLI de IA. Modelo já vem pronto para rótulo
+// (ver ModeloDeRotulo).
+type ConsumoIA struct {
+	Modelo             string  `json:"modelo"`
+	TokensEntrada      int64   `json:"tokensEntrada,omitempty"`
+	TokensSaida        int64   `json:"tokensSaida,omitempty"`
+	TokensCacheLeitura int64   `json:"tokensCacheLeitura,omitempty"`
+	TokensCacheEscrita int64   `json:"tokensCacheEscrita,omitempty"`
+	CustoUSD           float64 `json:"custoUsd,omitempty"`
 }
 
 // EntradaPublicar é a entrada de PublicarRamo.

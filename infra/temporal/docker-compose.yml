@@ -104,6 +104,11 @@ services:
     volumes:
       - ./observabilidade/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
+    # Alcança o chronos-worker no host (job chronos-worker). No Docker Desktop o nome já existe e chega ao
+    # 127.0.0.1 do host. No Linux, host-gateway é o IP da bridge (ex.: 172.17.0.1): rode o worker com
+    # --metricas 172.17.0.1:8236, senão o alvo fica down (workers/fabrica/README.md).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # Só em 127.0.0.1: o painel (`chronos painel`, aba Saúde) consulta a API daqui.
     ports:
       - "127.0.0.1:${PROMETHEUS_PORT:-8235}:9090"

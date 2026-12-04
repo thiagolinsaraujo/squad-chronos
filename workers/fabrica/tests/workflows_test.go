@@ -33,7 +33,12 @@ var (
 // ambiente registra workflows e activities reais (pelos nomes do contrato) e simula as de Git e arquivo.
 func ambiente(t *testing.T, semPadrao ...string) *testsuite.TestWorkflowEnvironment {
 	t.Helper()
-	var suite testsuite.WorkflowTestSuite
+	return ambienteDaSuite(t, &testsuite.WorkflowTestSuite{}, semPadrao...)
+}
+
+// ambienteDaSuite é o ambiente() sobre uma suite já configurada (por exemplo, com handler de métricas).
+func ambienteDaSuite(t *testing.T, suite *testsuite.WorkflowTestSuite, semPadrao ...string) *testsuite.TestWorkflowEnvironment {
+	t.Helper()
 	env := suite.NewTestWorkflowEnvironment()
 	workflows.Registrar(env)
 	(&activities.Atividades{}).Registrar(env)

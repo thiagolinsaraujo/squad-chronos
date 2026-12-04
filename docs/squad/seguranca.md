@@ -65,7 +65,7 @@ São a régua de quem implementa, revisa e ataca. Não geram relatório de confo
 
 ## 5. Limites
 
-Segurança tem 2 correções por história e o teto total do ADR 0008 sobe de 6 para 8. Se gate de qualidade e de segurança falharem na mesma volta, conta em gates.
+Segurança tem 2 correções por história e dentro do total de 8 da story (`pipeline-da-story.md` §5). Se gate de qualidade e de segurança falharem na mesma volta, conta em gates.
 
 ## 6. Gates
 

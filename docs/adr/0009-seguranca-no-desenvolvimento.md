@@ -23,8 +23,16 @@ O objetivo é que o código saia da fábrica seguro, desenvolvido com as prátic
 O detalhe operacional (prática por passo, referências, bloqueios, regras do ataque, gates, escopo e adoção) está em [`docs/squad/seguranca.md`](../squad/seguranca.md). Este ADR fixa:
 
 1. **Segurança em cada passo do pipeline do ADR 0008,** com cenários de abuso (`@SEC`) aprovados pelo PM, STRIDE e LINDDUN no design, e ataque automatizado (passo 8A) quando o diff toca superfície exposta ou o risco é alto.
-2. **Régua:** OWASP ASVS 5.0 (nível 2 em tudo; nível 3 em autenticação, dinheiro e dado pessoal), Top 10, API Security Top 10, MASVS e LLM e Agentic Top 10. Não geram relatório de conformidade.
-3. **Bloqueia:** crítico, alto ou médio introduzido pela história, segredo no código em qualquer severidade, dependência crítica ou alta e scanner com erro. Achado bloqueante não tem exceção por `decidir`.
+2. **Régua:** OWASP ASVS 5.0 (nível 2 em tudo; nível 3 em autenticação, dinheiro e dado pessoal), Top 10, API Security Top 10, MASVS, LLM Top 10 e Agentic Top 10. Servem de régua e não geram relatório de conformidade.
+3. **Bloqueia:**
+   - achado crítico, alto ou médio introduzido pela story;
+   - segredo no código, em qualquer severidade;
+   - dependência com falha crítica ou alta, mesmo se já existia (sem versão corrigida, troca a dependência ou pausa);
+   - falha antiga que a story torna explorável (senão, vira story de correção);
+   - suspeita de falso positivo inconclusiva, depois de um agente independente analisar;
+   - scanner com erro, ausente ou sem resultado (pausa sem gastar correção).
+
+   Achado de segurança bloqueante não tem exceção por `decidir`, nem pela pendência de exceção do F2.
 4. **O ataque** só alcança o ambiente efêmero, com dados sintéticos, nunca terceiros. Quem ataca não corrige.
 5. **Limite:** 2 correções de segurança por história, dentro do total de 8 do ADR 0008.
 6. **Gates novos:** `segredos`, `sast`, `imagem` e `ataque`, com comandos nos pacotes (ADR 0004).

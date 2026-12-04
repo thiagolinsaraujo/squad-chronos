@@ -1,7 +1,11 @@
-# Coleta as métricas do servidor Temporal (PROMETHEUS_ENDPOINT no serviço temporal).
+# Coleta as métricas do servidor Temporal (PROMETHEUS_ENDPOINT no serviço temporal)
+# e as do SDK no chronos-worker rodando no host (/metrics em 127.0.0.1:8236, ADR 0006).
 global:
   scrape_interval: 15s
 scrape_configs:
   - job_name: temporal
     static_configs:
       - targets: ["temporal:8000"]
+  - job_name: chronos-worker
+    static_configs:
+      - targets: ["host.docker.internal:8236"]

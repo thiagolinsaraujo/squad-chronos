@@ -222,3 +222,11 @@ func TestPrompts(t *testing.T) {
 		t.Errorf("Cauda cortou no meio de um caractere: %q", got)
 	}
 }
+
+func TestValorDeRotulo(t *testing.T) {
+	for in, want := range map[string]string{"api": "api", "API": "api", "web-app_1": "web-app_1", "a b": "outro", "../x": "outro", "": "outro"} {
+		if got := ValorDeRotulo(in); got != want {
+			t.Errorf("ValorDeRotulo(%q) = %q, quero %q", in, got, want)
+		}
+	}
+}

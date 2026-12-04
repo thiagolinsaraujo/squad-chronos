@@ -1,6 +1,6 @@
 # Fluxograma da squad
 
-Fluxo completo decidido nos ADRs [0006](../adr/0006-arquitetura-da-fabrica.md), [0008](../adr/0008-refinamento-bdd-e-pipeline-de-qualidade.md) e [0009](../adr/0009-seguranca-no-desenvolvimento.md), com o detalhe em [`pipeline-da-story.md`](pipeline-da-story.md) e [`seguranca.md`](seguranca.md). **Nem tudo está implementado:** a borda de cada caixa mostra a situação em 2026-11-22.
+Fluxo completo decidido nos ADRs [0006](../adr/0006-arquitetura-da-fabrica.md), [0008](../adr/0008-refinamento-bdd-e-pipeline-de-qualidade.md) e [0009](../adr/0009-seguranca-no-desenvolvimento.md), com o detalhe em [`pipeline-da-story.md`](pipeline-da-story.md) e [`seguranca.md`](seguranca.md). **Nem tudo está implementado:** a borda de cada caixa mostra a situação em 2026-12-03.
 
 | Borda | Situação |
 |---|---|
@@ -145,4 +145,4 @@ flowchart TD
 - **Toda mudança de Gherkin volta ao PM.**
 - **As exceções podem sair de qualquer etapa.** Estão numa caixa só para não cruzar o diagrama inteiro.
 - **`aguardando-humano`** é a `Etapa` de toda pausa da fábrica. O PR do PM acontece em `refinamento`.
-- **Hoje a fábrica roda só** implementação → gates → revisão → integração, com limite único de 2 iterações.
+- **Hoje a fábrica roda** onboarding, planejamento com aprovações e o ciclo implementação → gates → revisão → integração, com um limite único de iterações (`politicas.limite_iteracoes` no perfil). O push do ramo acontece antes dos gates; a story 2.1 pede o gate de segredos antes dele.
