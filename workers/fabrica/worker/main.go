@@ -1,0 +1,163 @@
+// Comando chronos-worker: sobe os workers Temporal da fábrica (ADR 0002, ADR 0006).
+//
+// Um processo atende a fila de orquestração (só workflows) e uma fila `ia-<cli>` por CLI de IA
+// encontrada na máquina (só activities). Em produção, rode um processo por fila, em máquinas separadas.
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/log"
+	"go.temporal.io/sdk/worker"
+
+	"squad-chronos/comum/i18n"
+	"squad-chronos/workers/fabrica/activities"
+	"squad-chronos/workers/fabrica/adapters"
+	"squad-chronos/workers/fabrica/domain"
+	"squad-chronos/workers/fabrica/workflows"
+)
+
+// instalacao é a parte do CHRONOS_HOME/config.json que o worker usa.
+type instalacao struct {
+	Idioma        string `json:"idioma"`
+	Namespace     string `json:"namespace"`
+	PortaTemporal int    `json:"porta_temporal"`
+}
+
+func home() string {
+	if h := os.Getenv("CHRONOS_HOME"); h != "" {
+		return h
+	}
+	u, err := os.UserHomeDir()
+	if err != nil {
+		return ".chronos"
+	}
+	return filepath.Join(u, ".chronos")
+}
+
+func primeiro(valores ...string) string {
+	for _, v := range valores {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func main() { os.Exit(rodar()) }
+
+func rodar() int {
+	dir := home()
+	inst := instalacao{Namespace: "chronos-dev", PortaTemporal: 7233}
+	if b, err := os.ReadFile(filepath.Join(dir, "config.json")); err == nil {
+		_ = json.Unmarshal(b, &inst)
+	}
+	if !i18n.Definir(primeiro(os.Getenv("CHRONOS_IDIOMA"), inst.Idioma)) {
+		i18n.Definir(i18n.DoSistema())
+	}
+
+	fs := flag.NewFlagSet("chronos-worker", flag.ContinueOnError)
+	endereco := fs.String("endereco", primeiro(os.Getenv("TEMPORAL_ADDRESS"), fmt.Sprintf("localhost:%d", inst.PortaTemporal)), i18n.T("worker.flag.endereco"))
+	namespace := fs.String("namespace", primeiro(os.Getenv("TEMPORAL_NAMESPACE"), inst.Namespace), i18n.T("worker.flag.namespace"))
+	filas := fs.String("filas", os.Getenv("CHRONOS_FILAS"), i18n.T("worker.flag.filas"))
+	ambiente := fs.String("ambiente", os.Getenv("CHRONOS_AMBIENTE"), i18n.T("worker.flag.ambiente"))
+	orquestracao := fs.Bool("orquestracao", true, i18n.T("worker.flag.orquestracao"))
+	paralelo := fs.Int("paralelo", 2, i18n.T("worker.flag.paralelo"))
+	pacotes := fs.String("pacotes", primeiro(os.Getenv("CHRONOS_PACOTES"), filepath.Join(dir, "ecossistemas")), i18n.T("worker.flag.pacotes"))
+	if err := fs.Parse(os.Args[1:]); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+
+	var lista []string
+	if strings.TrimSpace(*filas) == "" {
+		// Sem --filas, atende as CLIs instaladas nesta máquina.
+		for _, c := range domain.CLIs {
+			if adapters.Existe(c) {
+				lista = append(lista, "ia-"+c)
+			}
+		}
+	} else {
+		for _, f := range strings.Split(*filas, ",") {
+			if f = strings.TrimSpace(f); f != "" {
+				lista = append(lista, f)
+			}
+		}
+	}
+	if *ambiente != "" {
+		// Um worker com ambiente especial atende também a fila `ia-<cli>-<ambiente>` (ADR 0006).
+		for _, f := range append([]string(nil), lista...) {
+			if com := domain.Fila(f, *ambiente); com != f {
+				lista = append(lista, com)
+			}
+		}
+	}
+	for _, f := range lista {
+		c, err := domain.CLIDaFila(f)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, i18n.T("worker.fila_invalida", f, err.Error()))
+			return 2
+		}
+		if !adapters.Existe(c) {
+			fmt.Fprintln(os.Stderr, i18n.T("worker.sem_cli", f, c))
+			return 2
+		}
+	}
+	if len(lista) == 0 && !*orquestracao {
+		fmt.Fprintln(os.Stderr, i18n.T("worker.nada"))
+		return 2
+	}
+
+	c, err := client.Dial(client.Options{
+		HostPort: *endereco, Namespace: *namespace,
+		Logger: log.NewStructuredLogger(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))),
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, i18n.T("worker.erro_conexao", *endereco, err.Error()))
+		return 1
+	}
+	defer c.Close()
+	fmt.Println(i18n.T("worker.conectado", *endereco, *namespace))
+
+	var workers []worker.Worker
+	if *orquestracao {
+		w := worker.New(c, domain.FilaOrquestracao, worker.Options{})
+		workflows.Registrar(w)
+		workers = append(workers, w)
+		fmt.Println(i18n.T("worker.fila_orquestracao", domain.FilaOrquestracao))
+	}
+	for _, f := range lista {
+		cli, _ := domain.CLIDaFila(f)
+		w := worker.New(c, f, worker.Options{DisableWorkflowWorker: true, MaxConcurrentActivityExecutionSize: *paralelo})
+		(&activities.Atividades{CLI: cli, Git: adapters.Git{Home: dir}, DirPacotes: *pacotes}).Registrar(w)
+		workers = append(workers, w)
+		fmt.Println(i18n.T("worker.fila_ia", f, cli))
+	}
+	if len(lista) > 0 {
+		fmt.Fprintln(os.Stderr, i18n.T("worker.aviso_autonomia", filepath.Join(dir, "worktrees")))
+	}
+
+	for _, w := range workers {
+		if err := w.Start(); err != nil {
+			fmt.Fprintln(os.Stderr, i18n.T("worker.erro_inicio", err.Error()))
+			return 1
+		}
+	}
+	fmt.Println(i18n.T("worker.pronto"))
+	<-worker.InterruptCh()
+	fmt.Println(i18n.T("worker.encerrando"))
+	// Stop espera as activities em andamento receberem o cancelamento.
+	for _, w := range workers {
+		w.Stop()
+	}
+	return 0
+}

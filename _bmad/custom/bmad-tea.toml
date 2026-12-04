@@ -1,0 +1,5 @@
+[agent]
+persistent_facts = [
+  "file:{project-root}/docs/squad/README.md",
+  "Em produto, o plano de testes segue a seção Testes do pacote de ecossistema de cada componente (.chronos/ecossistemas/<id>.md) e usa os gates padronizados (testar, testar_integracao, testar_e2e, arquitetura).",
+]

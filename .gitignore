@@ -15,3 +15,7 @@ bin/
 __pycache__/
 .venv/
 *.class
+
+# chronos: assets copiados pelo `make chronos` antes do build
+installer/internal/assets/data/*
+!installer/internal/assets/data/.gitkeep

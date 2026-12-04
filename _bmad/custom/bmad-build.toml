@@ -2,4 +2,5 @@
 persistent_facts = [
   "file:{project-root}/docs/temporal/guia-temporal.md",
   "Verifique determinismo de workflows, idempotência e timeouts de activities, versionamento de mudanças em workflows e presença de testes de replay.",
+  "Em produto, os gates do componente (docs/squad/README.md) precisam passar; comandos vêm do perfil .chronos/projeto.yaml e do pacote de ecossistema.",
 ]

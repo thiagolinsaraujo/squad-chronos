@@ -1,0 +1,45 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  comum-e-instalador:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: workers/fabrica/go.mod
+      - name: Formatação
+        run: test -z "$(gofmt -l comum installer workers)"
+      - name: Módulo comum
+        run: make comum-test
+      - name: Instalador
+        run: make chronos-test
+      - name: Binários do instalador
+        run: make chronos-dist
+
+  worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: workers/fabrica/go.mod
+      # Determinismo dos workflows (ADR 0002): falha se um workflow usar relógio, aleatório, mapa ou I/O.
+      - name: workflowcheck
+        run: make worker-lint
+      # Unitários, workflows com o ambiente de teste do SDK e replay dos históricos em tests/testdata.
+      - name: Testes
+        run: make worker-test
+      # Onboarding e story de ponta a ponta em um servidor Temporal de teste, com CLIs de IA falsas.
+      - name: Integração
+        run: make worker-integracao
+      - name: Build
+        run: make worker
