@@ -322,3 +322,6 @@ section.afirmacao { justify-content: center; }
 #arquitetura .fixed .box { padding: 32px; }
 #arquitetura .punch { margin-top: 40px; }
 .abas5.perguntas .q { min-height: 166px; }
+
+/* Squad em movimento: rótulo numa linha só, para não cruzar o anel */
+.squad .who.linha { flex-direction: row; justify-content: flex-end; align-items: baseline; gap: 10px; }
