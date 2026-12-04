@@ -1,0 +1,52 @@
+<section id="nucleo" class="dark">
+<p class="eyebrow">POR ONDE SE COMEÇA</p>
+<h2 class="title">Primeiro o ciclo, depois os papéis</h2>
+<div class="squad">
+<div class="camadas anim" style="--i:0">
+<div class="camada base"><p class="n">00</p><div class="t"><h3>Núcleo</h3><p class="d">Executar, verificar, decidir</p></div></div>
+<div class="camada fragment" data-fragment-index="1"><p class="n">01</p><div class="t"><h3>Revisor independente</h3><p class="d">Outra IA, outra CLI</p></div></div>
+<div class="camada fragment" data-fragment-index="2"><p class="n">02</p><div class="t"><h3>Contexto do produto</h3><p class="d">Perfil e pacotes por stack</p></div></div>
+<div class="camada fragment" data-fragment-index="3"><p class="n">03</p><div class="t"><h3>Planejamento</h3><p class="d">John e Winston</p></div></div>
+<div class="camada fragment" data-fragment-index="4"><p class="n">04</p><div class="t"><h3>Origem do produto</h3><p class="d">Mary e Sally</p></div></div>
+<div class="camada fragment" data-fragment-index="5"><p class="n">05</p><div class="t"><h3>Rigor</h3><p class="d">Murat, mutação e segurança</p></div></div>
+</div>
+<div class="diagram">
+<div class="layer anim" style="--i:1">
+<svg aria-label="Anel ainda vazio em volta do Temporal, com o ciclo entre Amelia, gates e Temporal girando" width="1144" height="600" viewBox="0 0 1144 600" style="position:absolute; left:0; top:0; width:1144px; height:600px;">
+<ellipse cx="548" cy="300" rx="360" ry="235" fill="none" stroke="#2E3D5C" stroke-width="2" stroke-dasharray="4 10"/>
+<path d="M293 466 L188 300 L398 300 Z" fill="none" stroke="#E9A23B" stroke-width="3" stroke-opacity="0.7" stroke-linejoin="round"/>
+<circle cx="293" cy="466" r="9" fill="#F6F4EF">
+<animateMotion path="M0 0 L-105 -166 L105 -166 Z" dur="6s" begin="0s" repeatCount="indefinite"/>
+</circle>
+</svg>
+<div class="node core" style="left:279px; top:452px;"></div>
+<div class="node diamond" style="left:175px; top:287px;"></div>
+<div class="who r" style="left:49px; top:434px; width:214px;"><h3>Amelia</h3><p class="role">Executa</p></div>
+<div class="who r" style="left:0px; top:268px; width:148px;"><h3>Gates</h3><p class="role">Verificam</p></div>
+<p class="person" style="left:305px; top:495px; width:210px;">Pessoa decide</p>
+</div>
+<div class="layer center anim" style="--i:2">
+<div class="box">
+<p class="label">TEMPORAL</p>
+<p class="sub">orquestra o ciclo</p>
+</div>
+</div>
+<div class="layer">
+<div class="node grow fragment" data-fragment-index="1" style="left:279px; top:120px;"></div>
+<div class="who r grow fragment" data-fragment-index="1" style="left:49px; top:102px; width:214px;"><h3>Revisor</h3><p class="role">Outra IA</p></div>
+<p class="ctxchip grow fragment" data-fragment-index="2" style="left:423px; top:392px; width:250px;">perfil + pacotes</p>
+<div class="node grow fragment" data-fragment-index="3" style="left:789px; top:120px;"></div>
+<div class="who grow fragment" data-fragment-index="3" style="left:843px; top:102px; width:240px;"><h3>John</h3><p class="role">Product manager</p></div>
+<div class="node grow fragment" data-fragment-index="3" style="left:789px; top:452px;"></div>
+<div class="who grow fragment" data-fragment-index="3" style="left:843px; top:434px; width:240px;"><h3>Winston</h3><p class="role">Arquiteto</p></div>
+<div class="node grow fragment" data-fragment-index="4" style="left:534px; top:51px;"></div>
+<div class="who r grow fragment" data-fragment-index="4" style="left:304px; top:33px; width:214px;"><h3>Mary</h3><p class="role">Analista</p></div>
+<div class="node grow fragment" data-fragment-index="4" style="left:894px; top:286px;"></div>
+<div class="who grow fragment" data-fragment-index="4" style="left:948px; top:268px; width:190px;"><h3>Sally</h3><p class="role">UX designer</p></div>
+<div class="node grow fragment" data-fragment-index="5" style="left:534px; top:521px;"></div>
+<div class="who grow fragment" data-fragment-index="5" style="left:578px; top:503px; width:214px;"><h3>Murat</h3><p class="role">Testes</p></div>
+</div>
+</div>
+</div>
+<aside>Por onde se começa uma squad agêntica: pelo ciclo que garante o resultado, não pelo papel que inicia o trabalho. O núcleo tem três peças presas a um fluxo que não depende do modelo: um agente que executa (Amelia), uma verificação que não é dele (os gates rodados pela fábrica) e uma pessoa que decide ao fim do limite de iterações. O Temporal amarra as três. Sem esse ciclo sobra só um agente gerando código. Cada clique acrescenta uma camada: o revisor independente, o contexto do produto (perfil e pacotes), que pode nascer junto com o núcleo porque os comandos dos gates vêm do pacote, o planejamento com John e Winston, a origem com Mary e Sally e, por fim, o rigor com Murat, teste mutante e segurança. Foi nessa ordem que a fábrica nasceu: hoje ela já roda implementação, gates, revisão e integração. O anel completo é o mesmo do slide “Uma história passando de mão em mão”, em que a história passa por todos.</aside>
+</section>

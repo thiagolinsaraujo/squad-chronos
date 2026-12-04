@@ -1,0 +1,13 @@
+<section id="fluxo" class="alt">
+<p class="eyebrow">O FLUXO</p>
+<h2 class="title">Cinco fases, cada uma com aprovação</h2>
+<div class="phases">
+<div class="phase anim" style="--i:0"><p class="num">0</p><h3>Onboarding</h3><p class="who">Detecção da stack</p><p class="out">Perfil do projeto e pacotes de ecossistema</p><p class="gate">Tech lead confirma</p></div>
+<div class="phase anim" style="--i:1"><p class="num">1</p><h3>Análise</h3><p class="who">Mary</p><p class="out">Product brief</p><p class="gate">Product owner</p></div>
+<div class="phase anim" style="--i:2"><p class="num">2</p><h3>Planejamento</h3><p class="who">John e Sally</p><p class="out">PRD e UX</p><p class="gate">Product owner e design</p></div>
+<div class="phase anim" style="--i:3"><p class="num">3</p><h3>Solução</h3><p class="who">Winston e John</p><p class="out">Arquitetura e stories</p><p class="gate">Arquiteto</p></div>
+<div class="phase anim" style="--i:4"><p class="num">4</p><h3>Implementação</h3><p class="who">Amelia e revisor</p><p class="out">Código integrado</p><p class="gate">Tech lead nos escalonamentos</p></div>
+</div>
+<p class="loop anim" style="--i:5">Antes do código, o PM aprova o Gherkin de cada história. Depois: <span class="mono">bmad-build-auto</span> → gates → <span class="mono">bmad-code-review</span>.</p>
+<aside>Cada fase termina numa aprovação humana; a caixa cinza de cada coluna diz quem aprova. Em greenfield, a fase 0 gera um perfil provisório e a fase 3 fecha a stack. Em projeto existente, a arquitetura respeita o que já está lá. Entre a solução e a sprint há ainda o refinamento por história (Gherkin aprovado pelo PM no PR e, se o risco for alto, design com STRIDE e LINDDUN). Isso está decidido nos ADRs 0008 e 0009 e entra em ondas. Gate vermelho volta para a implementação com a saída do comando. Murat, o arquiteto de testes, entra na onda 2, escrevendo os testes de aceitação antes do código; hoje nenhum workflow o chama.</aside>
+</section>

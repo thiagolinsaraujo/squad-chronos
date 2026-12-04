@@ -1,0 +1,12 @@
+<section id="proximos">
+<p class="eyebrow">PRÓXIMOS PASSOS</p>
+<h2 class="title">O que entra a seguir</h2>
+<div class="abas5 passos encher">
+<div class="card anim" style="--i:0"><p class="tag">Epic 1 · 1.1 a 1.21</p><h3>Fábrica confiável</h3><p class="big">Fechar F1 a F7. Só então um gate verde vira prova.</p><p class="pergunta">Em andamento</p></div>
+<div class="card anim" style="--i:1"><p class="tag">Epic 2 · 2.1 a 2.3, 2.6</p><h3>Segurança do código</h3><p class="big">Segredos antes do push, análise estática e dependências, em todo produto.</p><p class="pergunta">Aguarda aprovação do PM</p></div>
+<div class="card anim" style="--i:2"><p class="tag">Epic 2 · 2.4</p><h3>Evals dos skills</h3><p class="big">Mudança de prompt só vale se não piorar a squad.</p><p class="pergunta">Aguarda aprovação do PM</p></div>
+<div class="card anim" style="--i:3"><p class="tag">Epic 2 · 2.5</p><h3>Tempo de ciclo</h3><p class="big">Tempo de ciclo e frequência de entrega no painel.</p><p class="pergunta">Aguarda aprovação do PM</p></div>
+</div>
+<p class="rodape-nota anim" style="--i:4">Depois, as ondas 2 a 4: testes de aceitação antes do código, teste mutante, performance e ataque automatizado.</p>
+<aside>A ordem importa: o Epic 2 depende do Epic 1, porque gates novos não valem enquanto a IA consegue alterar o que a verifica. As stories do Epic 2 estão no epics.md, aguardando aprovação do PM. Ferramentas propostas: gitleaks, Semgrep e OSV-Scanner para os gates de segurança, e o bmad-eval-runner, já instalado, para os evals. O tempo de ciclo é uma aproximação do DORA: vai do início da story ao merge, e a fábrica ainda não recebe sinais de deploy nem de incidente. As ondas 2 a 4 seguem os ADRs 0008 e 0009.</aside>
+</section>

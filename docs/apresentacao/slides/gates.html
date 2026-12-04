@@ -1,0 +1,26 @@
+<section id="gates" class="dark">
+<p class="eyebrow">QUALIDADE</p>
+<h2 class="title">A fábrica roda os gates, não a IA</h2>
+<div class="gates-wrap">
+<div class="chips">
+<p class="chip">instalar</p>
+<p class="chip">formatar</p>
+<p class="chip">lint</p>
+<p class="chip">tipos</p>
+<p class="chip">build</p>
+<p class="chip">testar</p>
+<p class="chip">testar_integracao</p>
+<p class="chip">testar_e2e</p>
+<p class="chip">arquitetura</p>
+<p class="chip">seguranca</p>
+</div>
+<div class="rules">
+<div class="rule anim" style="--i:0"><p>Gate vermelho volta para a implementação.</p><p class="sub">Com a saída do comando como contexto, e conta no limite de iterações.</p></div>
+<div class="rule anim" style="--i:1"><p>A revisão só começa com gates verdes.</p><p class="sub">O revisor gasta tempo com design e regra de negócio, não com lint.</p></div>
+<div class="rule anim" style="--i:2"><p>Deploy, apply e publicação param numa pessoa.</p><p class="sub">Push do ramo e PR são automáticos; a contenção da IA vem do container do worker.</p></div>
+</div>
+</div>
+<p class="planejados anim" style="--i:3">Planejados: <span class="mono">testar_aceitacao</span> · <span class="mono">segredos</span> · <span class="mono">sast</span> · <span class="mono">mutacao</span> · <span class="mono">imagem</span> · <span class="mono">desempenho</span> · <span class="mono">ataque</span></p>
+<p class="limite anim" style="--i:4">Hoje, F1 a F7 seguem abertas: até o Epic 1 fechar, quem implementa consegue contornar parte da verificação.</p>
+<aside>Os nomes dos gates são iguais em todos os pacotes de ecossistema; o comando real vem do pacote e pode ser sobrescrito pelo perfil do projeto. Depois do bmad-build-auto, a activity ExecutarVerificacoes roda os gates do componente no worktree e devolve o resultado de cada um ao workflow. Os gates tipos, arquitetura, testar_integracao e testar_e2e dependem do pacote ou são configuráveis. Os planejados vêm dos ADRs 0008 e 0009; segredos e sast foram antecipados no Epic 2. A linha de baixo é honestidade sobre o estado atual: enquanto F1 a F7 estiverem abertas (perfil lido do worktree, aprovar como atalho, gates não repetidos no commit final, entre outras), um gate verde ainda não é prova. As CLIs rodam em modo não assistido; a contenção depende do container ou da VM do worker (F6).</aside>
+</section>
