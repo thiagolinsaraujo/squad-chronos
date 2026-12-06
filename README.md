@@ -70,6 +70,7 @@ Regras para quem contribui, gente ou agente, estão no [`AGENTS.md`](AGENTS.md).
 - [Ecossistemas](docs/ecossistemas/) e [catálogo de arquiteturas](docs/arquitetura/padroes.md)
 - [ADRs](docs/adr/) e [registro de decisões](docs/decisoes.md)
 - [Apresentação](docs/apresentacao/): a squad agêntica em 13 slides
+- [Guia de adoção](docs/guia-de-adocao.md): o que outra squad Chronos pode trazer daqui, e como
 
 ## Situação
 
