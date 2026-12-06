@@ -42,6 +42,7 @@ chronos fabrica decidir onboarding-<projeto> aprovar --arquivo perfil.yaml
 chronos fabrica planejar <repo> --briefing @ideia.md  # fases 1 a 3, com aprovação a cada passo
 chronos fabrica sprint <repo>                # executa as stories em ordem
 chronos fabrica story <repo> <story>         # uma story só
+chronos fabrica story <repo> <story> --orcamento 10   # pausa quando a story gastar 10 USD (também em sprint)
 
 chronos fabrica pendentes                    # o que espera decisão humana
 chronos fabrica decidir <id> aprovar|retomar|devolver -m "comentário"
@@ -95,5 +96,10 @@ Remova caminhos e nomes da máquina do arquivo antes de versionar.
 
 - Subagentes no Codex e no Gemini não foram validados com uma story real; a implementação fica em `ia-claude` por padrão.
 - `spec_checkpoint` do `stories.yaml` não é atendido.
+- O orçamento por story (`--orcamento`) só soma o custo que a CLI informa. Codex e Gemini não informam custo, e suas execuções não contam para o teto.
+  - Execuções que falham ou que o SDK repete (`FalhaDaCLI`, timeout, heartbeat) não trazem consumo, e o custo delas também não conta, como nas métricas.
+  - O teto vale por execução do workflow: iniciar de novo uma story devolvida começa do zero.
+  - O comentário de `retomar` na pausa antes da revisão chega à próxima correção, não à revisão.
+  - Implante o worker antes do CLI: um worker antigo ignora `orcamentoUsd` e roda sem teto.
 - O worker conecta sem TLS nem API key (ADR 0007).
 - Sem tracing; as métricas do SDK estão em `/metrics`.

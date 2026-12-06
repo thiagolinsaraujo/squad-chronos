@@ -178,6 +178,9 @@ type EntradaStory struct {
 	Roteamento      Roteamento `json:"roteamento"`
 	LimiteIteracoes int        `json:"limiteIteracoes,omitempty"`
 	Integracao      string     `json:"integracao,omitempty"`
+	// OrcamentoUSD é o teto de custo da story em USD; zero é sem teto. Atingido o teto, a story pausa
+	// antes da próxima execução de IA. Só soma o custo das CLIs que o informam (não Codex e Gemini).
+	OrcamentoUSD float64 `json:"orcamentoUsd,omitempty"`
 }
 
 // ResultadoStory é o retorno do StoryWorkflow.
@@ -202,6 +205,8 @@ type EntradaSprint struct {
 	Roteamento      Roteamento `json:"roteamento"`
 	LimiteIteracoes int        `json:"limiteIteracoes,omitempty"`
 	Integracao      string     `json:"integracao,omitempty"`
+	// OrcamentoUSD é o teto de custo repassado a cada story (ver EntradaStory); zero é sem teto.
+	OrcamentoUSD float64 `json:"orcamentoUsd,omitempty"`
 	// MaximoStories limita quantas stories esta execução despacha; 0 é sem limite.
 	MaximoStories int `json:"maximoStories,omitempty"`
 	// Progresso é o estado carregado por continue-as-new.

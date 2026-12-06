@@ -4,4 +4,5 @@ Decisões reversíveis, que não precisam de ADR (ADR 0010). Uma linha por decis
 
 | Data | Decisão | Motivo | Quem decidiu |
 |---|---|---|---|
+| 2026-12-04 | Teto de custo por story em USD (`orcamentoUsd`, `--orcamento`), opcional, sem estimar custo de Codex e Gemini e sem ler do perfil por ora | A fábrica já mede o custo do Claude Code, e o limite de iterações não segura uma iteração cara; Codex e Gemini não informam custo (`_bmad-output/implementation-artifacts/spec-tokens-2-orcamento-por-story.md`) | Responsável pelo projeto |
 | 2026-12-03 | Não ligar a telemetria OpenTelemetry do Claude Code nos workers | Os dados da telemetria levam e-mail, ID da organização e ID do usuário; tokens e custo já vêm do JSON da execução (`_bmad-output/implementation-artifacts/spec-metricas-5-otel-claude.md`) | Responsável pelo projeto |
