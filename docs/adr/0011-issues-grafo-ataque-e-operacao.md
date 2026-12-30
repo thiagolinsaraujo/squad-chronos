@@ -1,6 +1,6 @@
 # ADR 0011 — Análise de issues, contexto em grafo, gate de ataque e operação
 
-- **Status:** Proposto
+- **Status:** Aceito
 - **Data:** 2026-12-30
 - **Emenda:** ADR 0006 (nomes de contrato) e ADR 0009 (semântica do gate `ataque`)
 

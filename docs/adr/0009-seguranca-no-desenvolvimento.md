@@ -4,7 +4,7 @@
 - **Data:** 2026-11-22
 - **Emenda:** ADR 0008 (pipeline, limites de correção, pré-requisitos e adoção)
 - **Enxugado em 2026-12-02 (ADR 0010):** o detalhe operacional foi para [`docs/squad/seguranca.md`](../squad/seguranca.md)
-- **Emenda proposta:** [ADR 0011](0011-issues-grafo-ataque-e-operacao.md) (semântica do gate `ataque`)
+- **Emendado por:** [ADR 0011](0011-issues-grafo-ataque-e-operacao.md) (semântica do gate `ataque`)
 
 ## Contexto
 

@@ -3,7 +3,7 @@
 - **Status:** Aceito
 - **Data:** 2026-11-14
 - **Enxugado em 2026-12-02 (ADR 0010):** o desenho foi para [`docs/fabrica/arquitetura.md`](../fabrica/arquitetura.md)
-- **Emenda proposta:** [ADR 0011](0011-issues-grafo-ataque-e-operacao.md) (workflows, activities e fila novos)
+- **Emendado por:** [ADR 0011](0011-issues-grafo-ataque-e-operacao.md) (workflows, activities e fila novos)
 
 ## Contexto
 

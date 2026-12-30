@@ -6,6 +6,7 @@ name: ${COMPOSE_PROJECT_NAME:-chronos}
 services:
   postgresql:
     image: postgres:${POSTGRESQL_VERSION:-16}
+    restart: unless-stopped
     environment:
       POSTGRES_USER: temporal
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env (o chronos install gera uma)}
