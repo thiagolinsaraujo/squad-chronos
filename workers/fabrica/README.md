@@ -60,7 +60,7 @@ Faz backup do Temporal local e analisa os logs, a cada 24 h (ADR 0011). Com o wo
 
 O painel mostra o resultado na aba **Saúde**. O que espera decisão aparece no topo da aba **Quadro**, com motivo, detalhe e o comando para decidir; o título da página leva a contagem. A decisão continua na CLI.
 
-Uma operação iniciada antes de 2026-12-30 (a versão com Telegram) não continua no worker atual. Rode `chronos fabrica operar --parar` com o worker antigo no ar, troque o worker e rode `chronos fabrica operar`.
+Uma operação iniciada antes de 2026-12-30 (a versão com Telegram) não continua no worker atual. Encerre-a antes de rodar `chronos fabrica operar`: `temporal workflow terminate -w operacao -n chronos-dev`. O `--parar` só funciona com o worker antigo ainda no ar.
 
 - **Backups:** `~/.chronos/backups/chronos-<data>.sql.gz`, os 7 mais novos. Contêm o histórico dos workflows, inclusive prompts. O `.env` não entra: guarde-o à parte.
 - **Relatórios de log:** `~/.chronos/logs/analise-<data>.md`.
