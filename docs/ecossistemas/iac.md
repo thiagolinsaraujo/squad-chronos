@@ -1,7 +1,7 @@
 ---
 id: iac
 nome: Infraestrutura como código (Terraform, OpenTofu)
-versao_pacote: 1
+versao_pacote: 2
 responsavel: "[a definir]"
 linguagens: [hcl]
 marcadores: ["*.tf", ".terraform.lock.hcl"]
@@ -22,6 +22,9 @@ variantes:
     formatar: tofu fmt -check -recursive
     build: tofu validate
     testar: tofu test
+grafo:
+  extensoes: [.tf]
+  importa: ['^\s*source\s*=\s*"(\.[^"]+)"']
 ---
 
 # Infraestrutura como código

@@ -1,7 +1,7 @@
 ---
 id: rust
 nome: Rust (Axum, Actix Web)
-versao_pacote: 1
+versao_pacote: 2
 responsavel: "[a definir]"
 linguagens: [rust]
 marcadores: [Cargo.toml]
@@ -17,6 +17,9 @@ comandos:
   testar: cargo test --locked
   testar_integracao: cargo test --locked -- --ignored
   seguranca: cargo audit
+grafo:
+  extensoes: [.rs]
+  importa: ['^\s*(?:pub\s+)?use\s+([\w:]+)']
 ---
 
 # Rust

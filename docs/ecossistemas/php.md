@@ -1,7 +1,7 @@
 ---
 id: php
 nome: PHP (Laravel, Symfony)
-versao_pacote: 1
+versao_pacote: 2
 responsavel: "[a definir]"
 linguagens: [php]
 marcadores: [composer.json]
@@ -25,6 +25,9 @@ variantes:
     formatar: vendor/bin/pint --test
     testar: php artisan test --testsuite=Unit
     testar_integracao: php artisan test --testsuite=Feature
+grafo:
+  extensoes: [.php]
+  importa: ['^use\s+([\w\\]+)']
 ---
 
 # PHP

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"squad-chronos/installer/internal/config"
@@ -92,4 +93,47 @@ func TestFabricaOrcamento(t *testing.T) {
 			t.Errorf("nenhum workflow deveria iniciar: %v", *entradas)
 		}
 	})
+}
+
+func TestFabricaIssue(t *testing.T) {
+	t.Setenv("CHRONOS_IDIOMA", "en")
+	cfg := &config.Config{Squad: "chronos", Pais: "BR", Namespace: "default"}
+	repo := t.TempDir()
+	cliente, entradas := servidorFalso(t)
+	if cod := fabricaIniciar(context.Background(), cliente, cfg, "issue", []string{repo, "#42", "--projeto", "loja"}); cod != 0 {
+		t.Fatalf("código %d", cod)
+	}
+	if len(*entradas) != 1 || (*entradas)[0]["numero"] != 42.0 {
+		t.Errorf("entradas: %v", *entradas)
+	}
+	for _, args := range [][]string{{repo}, {repo, "abc"}, {repo, "0"}} {
+		if cod := fabricaIniciar(context.Background(), cliente, cfg, "issue", args); cod != 2 {
+			t.Errorf("%v: código %d, esperado 2", args, cod)
+		}
+	}
+}
+
+func TestFabricaOperar(t *testing.T) {
+	t.Setenv("CHRONOS_IDIOMA", "en")
+	cliente, entradas := servidorFalso(t)
+	if cod := fabricaOperar(context.Background(), cliente, []string{"--backup", "0", "--logs", "12"}); cod != 0 {
+		t.Fatalf("código %d", cod)
+	}
+	// No contrato do workflow, negativo desliga e zero é o padrão.
+	if e := (*entradas)[0]; e["backupHoras"] != -1.0 || e["logsHoras"] != 12.0 || e["intervaloMinutos"] != 1.0 {
+		t.Errorf("entrada: %v", e)
+	}
+	if cod := fabricaOperar(context.Background(), cliente, []string{"--intervalo", "0"}); cod != 2 {
+		t.Errorf("intervalo zero: código %d", cod)
+	}
+	caminho := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		caminho = r.Method + " " + r.URL.Path
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	parada := painel.Cliente{Base: srv.URL, Namespace: "default", HTTP: srv.Client()}
+	if cod := fabricaOperar(context.Background(), parada, []string{"--parar"}); cod != 0 || !strings.HasSuffix(caminho, "/workflows/operacao/cancel") {
+		t.Errorf("código %d, caminho %s", cod, caminho)
+	}
 }

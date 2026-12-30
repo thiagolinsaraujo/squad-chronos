@@ -11,6 +11,8 @@ const (
 	FilaClaude       = "ia-claude"
 	FilaCodex        = "ia-codex"
 	FilaGemini       = "ia-gemini"
+	// FilaOps atende a operação da fábrica (ADR 0011): precisa do Docker e do Telegram, nunca de CLI de IA.
+	FilaOps = "chronos-ops"
 )
 
 // Workflow types.
@@ -19,6 +21,8 @@ const (
 	WorkflowSprint       = "SprintWorkflow"
 	WorkflowOnboarding   = "OnboardingProjetoWorkflow"
 	WorkflowPlanejamento = "PlanejamentoWorkflow"
+	WorkflowAnaliseIssue = "AnaliseIssueWorkflow"
+	WorkflowOperacao     = "OperacaoWorkflow"
 )
 
 // Activities.
@@ -37,6 +41,21 @@ const (
 	AtividadeAtualizarStatusStory   = "AtualizarStatusStory"
 	AtividadeReabrirStory           = "ReabrirStory"
 	AtividadeRegistrarAdiados       = "RegistrarAdiados"
+	AtividadeGerarGrafo             = "GerarGrafo"
+	AtividadeLerIssue               = "LerIssue"
+	AtividadeRedigirAnaliseIssue    = "RedigirAnaliseIssue"
+	AtividadeComentarIssue          = "ComentarIssue"
+	AtividadePrepararAtaque         = "PrepararAtaque"
+	AtividadeVarrerAlvos            = "VarrerAlvos"
+	AtividadeDispararRequisicoes    = "DispararRequisicoes"
+	AtividadeDerrubarAmbiente       = "DerrubarAmbiente"
+
+	// Fila chronos-ops.
+	AtividadeNotificarPendencias  = "NotificarPendencias"
+	AtividadeFazerBackup          = "FazerBackup"
+	AtividadeColetarLogs          = "ColetarLogs"
+	AtividadeRegistrarDiagnostico = "RegistrarDiagnostico"
+	AtividadeAvisar               = "Avisar"
 )
 
 // Signals e queries.
@@ -70,6 +89,9 @@ const (
 	EtapaConcluida        = "concluida"
 	EtapaDevolvida        = "devolvida"
 	EtapaFalhou           = "falhou"
+	// EtapaOperacao só aparece na query `estado` do OperacaoWorkflow: ele não é entrega e não publica o
+	// search attribute Etapa, para não ficar parado no quadro nem distorcer as métricas de fluxo (ADR 0011).
+	EtapaOperacao = "operacao"
 )
 
 // Ações do signal `decidir`.
@@ -87,6 +109,8 @@ const (
 	ErroConflito        = "ConflitoDeIntegracao"
 	ErroCLIAusente      = "CLIAusente"
 	ErroRepositorio     = "RepositorioInvalido"
+	ErroAmbienteAtaque  = "AmbienteDeAtaque"
+	ErroSemTelegram     = "TelegramNaoConfigurado"
 )
 
 // Skills BMAD que a fábrica executa.
@@ -369,6 +393,9 @@ type EntradaSkill struct {
 	Prompt string `json:"prompt"`
 	// SpecEsperado é um caminho ou glob, relativo ao worktree, do spec em que o skill grava o status.
 	SpecEsperado string `json:"specEsperado,omitempty"`
+	// SoLeitura roda a CLI sem escrita, sem comandos e sem rede, para prompts com conteúdo de terceiros
+	// (issue, resposta de alvo, log). O resultado sai do texto final da CLI. Sem Worktree, a pasta é vazia.
+	SoLeitura bool `json:"soLeitura,omitempty"`
 }
 
 // Achado é um achado de revisão.
@@ -418,6 +445,9 @@ type ResultadoSkill struct {
 	Turnos int `json:"turnos,omitempty"`
 	// Reaproveitado diz que o resultado veio do arquivo de uma tentativa anterior: a CLI não rodou agora.
 	Reaproveitado bool `json:"reaproveitado,omitempty"`
+	// Analise vem da análise de issue; Ataque, de uma rodada do agente atacante.
+	Analise *AnaliseIssue `json:"analise,omitempty"`
+	Ataque  *RodadaAtaque `json:"ataque,omitempty"`
 }
 
 // ConsumoIA é o consumo de um modelo numa execução de CLI de IA. Modelo já vem pronto para rótulo

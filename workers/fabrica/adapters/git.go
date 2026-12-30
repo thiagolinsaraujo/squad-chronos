@@ -395,3 +395,16 @@ func (g Git) Remover(ctx context.Context, repo, caminho, ramo string, apagarRamo
 	}
 	return nil
 }
+
+// Arquivos lista os arquivos do worktree, versionados ou novos, sem os ignorados pelo Git.
+func (g Git) Arquivos(ctx context.Context, dir string) ([]string, error) {
+	out, err := Rodar(ctx, Execucao{Dir: dir, Nome: "git", LimiteSaida: 8 << 20, Env: []string{"LC_ALL=C"},
+		Args: []string{"ls-files", "-z", "--cached", "--others", "--exclude-standard"}})
+	if err != nil {
+		return nil, err
+	}
+	if out.Codigo != 0 {
+		return nil, &ErroGit{Args: []string{"ls-files"}, Saida: out.Saida}
+	}
+	return strings.FieldsFunc(out.Saida, func(r rune) bool { return r == 0 }), nil
+}

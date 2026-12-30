@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"squad-chronos/comum/i18n"
@@ -44,6 +45,10 @@ func cmdFabrica(args []string) int {
 		return fabricaIniciar(ctx, cliente, cfg, sub, resto)
 	case "story":
 		return fabricaIniciar(ctx, cliente, cfg, sub, resto)
+	case "issue":
+		return fabricaIniciar(ctx, cliente, cfg, sub, resto)
+	case "operar", "operate":
+		return fabricaOperar(ctx, cliente, resto)
 	case "estado", "state":
 		return fabricaEstado(ctx, cliente, cfg, resto)
 	case "decidir", "decide":
@@ -92,7 +97,7 @@ func separarPosicionais(fs *flag.FlagSet, args []string) (flags, posicionais []s
 func fabricaIniciar(ctx context.Context, cliente painel.Cliente, cfg *config.Config, sub string, args []string) int {
 	usos := map[string]string{
 		"onboarding": "onboarding <repo>", "planejar": "planejar <repo> --briefing <texto|@arquivo>",
-		"sprint": "sprint <repo>", "story": "story <repo> <id>",
+		"sprint": "sprint <repo>", "story": "story <repo> <id>", "issue": "issue <repo> <n>",
 	}
 	fs := novoFlagSet("fabrica "+sub, strings.SplitN(usos[sub], " ", 2)[1]+" ["+i18n.T("ajuda.opcoes")+"]")
 	projeto := fs.String("projeto", "", i18n.T("fabrica.flag.projeto"))
@@ -122,9 +127,18 @@ func fabricaIniciar(ctx context.Context, cliente painel.Cliente, cfg *config.Con
 		falha(i18n.T("fabrica.orcamento_so_story_sprint"))
 		return 2
 	}
-	if len(pos) < 1 || (sub == "story" && len(pos) < 2) {
+	if len(pos) < 1 || ((sub == "story" || sub == "issue") && len(pos) < 2) {
 		fs.Usage()
 		return 2
+	}
+	numero := 0
+	if sub == "issue" {
+		n, err := strconv.Atoi(strings.TrimPrefix(pos[1], "#"))
+		if err != nil || n <= 0 {
+			falha(i18n.T("fabrica.issue_invalida", pos[1]))
+			return 2
+		}
+		numero = n
 	}
 	repo := pos[0]
 	// Uma URL Git segue como está: o worker clona. Um caminho local vira absoluto.
@@ -194,6 +208,11 @@ func fabricaIniciar(ctx context.Context, cliente painel.Cliente, cfg *config.Con
 		entrada["orcamentoUsd"] = *orcamento
 		atributos["Etapa"], atributos["Story"] = "implementacao", story
 	}
+	if sub == "issue" {
+		id, tipo = "issue-"+slug(*projeto)+"-"+strconv.Itoa(numero), painel.WorkflowAnaliseIssue
+		entrada["numero"] = numero
+		atributos["Etapa"] = "analise"
+	}
 	if _, err := cliente.IniciarWorkflow(ctx, id, tipo, entrada, atributos); err != nil {
 		if errors.Is(err, painel.ErrJaExiste) {
 			aviso(i18n.T("fabrica.ja_existe", id))
@@ -206,6 +225,55 @@ func fabricaIniciar(ctx context.Context, cliente painel.Cliente, cfg *config.Con
 	info(fmt.Sprintf("http://localhost:%d/namespaces/%s/workflows/%s", cfg.PortaUI, cfg.Namespace, id))
 	sutil(i18n.T("fabrica.dica_estado", id))
 	sutil(i18n.T("fabrica.dica_worker"))
+	return 0
+}
+
+// fabricaOperar liga ou para o OperacaoWorkflow: avisos no Telegram, backup e análise de logs (ADR 0011).
+func fabricaOperar(ctx context.Context, cliente painel.Cliente, args []string) int {
+	fs := novoFlagSet("fabrica operar", "["+i18n.T("ajuda.opcoes")+"]")
+	intervalo := fs.Int("intervalo", 1, i18n.T("fabrica.flag.intervalo"))
+	backup := fs.Int("backup", 24, i18n.T("fabrica.flag.backup"))
+	logs := fs.Int("logs", 24, i18n.T("fabrica.flag.logs"))
+	manter := fs.Int("manter", 7, i18n.T("fabrica.flag.manter"))
+	analise := fs.String("analise", "", i18n.T("fabrica.flag.analise"))
+	parar := fs.Bool("parar", false, i18n.T("fabrica.flag.parar"))
+	if ok, cod := parse(fs, args); !ok {
+		return cod
+	}
+	if fs.NArg() > 0 || *intervalo < 1 || *backup < 0 || *logs < 0 || *manter < 1 {
+		fs.Usage()
+		return 2
+	}
+	if *parar {
+		if err := cliente.Cancelar(ctx, painel.IDOperacao); err != nil {
+			falha(err.Error())
+			return 1
+		}
+		ok(i18n.T("fabrica.operacao_parada"))
+		return 0
+	}
+	// Na linha de comando, zero desliga; no contrato do workflow, zero é o padrão e negativo desliga.
+	desligavel := func(n int) int {
+		if n == 0 {
+			return -1
+		}
+		return n
+	}
+	entrada := map[string]any{
+		"intervaloMinutos": *intervalo, "backupHoras": desligavel(*backup), "logsHoras": desligavel(*logs),
+		"manterBackups": *manter, "filaAnalise": *analise,
+	}
+	if _, err := cliente.IniciarWorkflow(ctx, painel.IDOperacao, painel.WorkflowOperacao, entrada, map[string]string{}); err != nil {
+		if errors.Is(err, painel.ErrJaExiste) {
+			aviso(i18n.T("fabrica.ja_existe", painel.IDOperacao))
+			return 1
+		}
+		falha(err.Error())
+		return 1
+	}
+	ok(i18n.T("fabrica.iniciado", painel.WorkflowOperacao, painel.IDOperacao))
+	sutil(i18n.T("fabrica.dica_estado", painel.IDOperacao))
+	sutil(i18n.T("fabrica.dica_ops"))
 	return 0
 }
 
@@ -260,7 +328,9 @@ func fabricaEstado(ctx context.Context, cliente painel.Cliente, cfg *config.Conf
 	if e.Ramo != "" {
 		info(i18n.T("fabrica.estado.ramo", e.Ramo, e.Worktree))
 	}
-	info(i18n.T("fabrica.estado.roteamento", e.Roteamento.Implementacao, e.Roteamento.Revisao, e.Roteamento.Planejamento))
+	if e.Roteamento.Implementacao != "" { // a operação não tem roteamento
+		info(i18n.T("fabrica.estado.roteamento", e.Roteamento.Implementacao, e.Roteamento.Revisao, e.Roteamento.Planejamento))
+	}
 	fmt.Println()
 	for _, h := range e.Historico {
 		linha := fmt.Sprintf("%s  %-18s %s", h.Quando, h.Etapa, i18n.T(h.Resumo))

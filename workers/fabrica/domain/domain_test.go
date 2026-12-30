@@ -204,7 +204,7 @@ func TestPacoteIOSExigeAmbienteMacOS(t *testing.T) {
 
 func TestPrompts(t *testing.T) {
 	e := EntradaStory{Story: "2", PastaSpec: "specs/x", Instrucoes: "use redis"}
-	p := PromptImplementacao("claude", e, "")
+	p := PromptImplementacao("claude", e, "", "")
 	if !strings.HasPrefix(p, "/bmad-build-auto spec folder: specs/x\nstory id: 2") || !strings.Contains(p, "use redis") {
 		t.Errorf("prompt = %q", p)
 	}
@@ -214,7 +214,7 @@ func TestPrompts(t *testing.T) {
 	if got := SpecEsperado(e); got != "specs/x/stories/2-*.md" {
 		t.Errorf("SpecEsperado = %s", got)
 	}
-	rev := PromptRevisao("codex", e, "specs/x/stories/2-a.md", "abc123")
+	rev := PromptRevisao("codex", e, "specs/x/stories/2-a.md", "abc123", "")
 	if !strings.Contains(rev, ".agents/skills/bmad-code-review/SKILL.md") || !strings.Contains(rev, MarcadorResultado) || !strings.Contains(rev, "abc123") {
 		t.Errorf("revisão = %q", rev)
 	}

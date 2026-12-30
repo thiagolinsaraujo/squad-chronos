@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -24,6 +25,8 @@ type Execucao struct {
 	Intervalo time.Duration
 	// LimiteSaida é quantos bytes do fim da saída são guardados (padrão: 16 KiB).
 	LimiteSaida int
+	// Stdout recebe a saída padrão inteira, quando informado; SaidaProcesso.Saida fica só com o stderr.
+	Stdout io.Writer
 }
 
 // SaidaProcesso é o resultado de um processo que chegou a rodar.
@@ -46,6 +49,9 @@ func Rodar(ctx context.Context, e Execucao) (SaidaProcesso, error) {
 	cmd.Dir = e.Dir
 	cmd.Env = append(os.Environ(), e.Env...)
 	cmd.Stdout, cmd.Stderr = cauda, cauda
+	if e.Stdout != nil {
+		cmd.Stdout = e.Stdout
+	}
 	if e.Stdin != "" {
 		cmd.Stdin = strings.NewReader(e.Stdin)
 	}

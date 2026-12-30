@@ -1,7 +1,7 @@
 ---
 id: mobile-android
 nome: Android nativo (Kotlin, Jetpack Compose)
-versao_pacote: 1
+versao_pacote: 2
 responsavel: "[a definir]"
 linguagens: [kotlin]
 marcadores: [settings.gradle.kts, settings.gradle]
@@ -19,6 +19,9 @@ comandos:
   testar: ./gradlew --no-daemon testDebugUnitTest
   testar_e2e: ./gradlew --no-daemon connectedDebugAndroidTest
   seguranca: ./gradlew --no-daemon dependencyCheckAnalyze
+grafo:
+  extensoes: [.kt, .java]
+  importa: ['^\s*import\s+(?:static\s+)?([\w.]+)']
 ---
 
 # Android nativo

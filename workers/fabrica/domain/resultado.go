@@ -18,6 +18,8 @@ type resultadoArquivo struct {
 	SpecFile string          `json:"spec_file"`
 	FollowUp bool            `json:"followup_review_recommended"`
 	Findings json.RawMessage `json:"findings"`
+	Analysis *analiseBruta   `json:"analysis"`
+	Attack   *RodadaAtaque   `json:"attack"`
 }
 
 // NormalizarStatus converte os status dos skills para os da fábrica; "" quando não reconhece.
@@ -66,6 +68,12 @@ func LerResultado(b []byte) (ResultadoSkill, error) {
 			}
 			r.Achados = append(r.Achados, Achado{Categoria: cat, Titulo: f.Title, Detalhe: f.Detail, Local: f.Location})
 		}
+	}
+	if a.Analysis != nil {
+		r.Analise = a.Analysis.normalizar()
+	}
+	if a.Attack != nil {
+		r.Ataque = a.Attack.normalizar()
 	}
 	// Uma revisão com achados a resolver nunca conta como aprovada, diga o que disser o status.
 	if r.Status == StatusConcluido && (TemAchado(r.Achados, "patch") || TemAchado(r.Achados, "decision-needed")) {

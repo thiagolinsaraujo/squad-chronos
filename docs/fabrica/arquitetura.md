@@ -11,6 +11,7 @@ O binário `chronos-worker` (`workers/fabrica/`, Go, ADR 0002) atende:
 | `chronos-orquestracao` | Só workflows | Nada: sem credenciais e sem toolchains |
 | `ia-claude`, `ia-codex`, `ia-gemini` | Só activities | A CLI da fila, Git e as toolchains dos gates |
 | `ia-<cli>-<ambiente>` (ex.: `ia-claude-macos`) | Só activities | O mesmo, em uma máquina com o ambiente |
+| `chronos-ops` | Só activities | Docker da instalação local e `ops.env`; nenhuma CLI de IA |
 
 Em uma máquina de desenvolvimento, um processo atende tudo. Em produção, um processo por fila. A fila com ambiente confirma a proposta do ADR 0004: o pacote de ecossistema declara `ambiente_worker` no frontmatter, o perfil leva isso ao workflow, e o workflow só acrescenta o sufixo à fila. Nenhum workflow olha linguagem.
 
@@ -21,7 +22,9 @@ Em uma máquina de desenvolvimento, um processo atende tudo. Em produção, um p
 | `OnboardingProjetoWorkflow` | `onboarding-<projeto>` | Fase 0: detecta, propõe o perfil, espera confirmação, grava perfil, pacotes e overrides do BMAD |
 | `PlanejamentoWorkflow` | `planejamento-<projeto>` | Fases 1 a 3: um skill BMAD por passo, com aprovação humana e ciclo de ajustes |
 | `SprintWorkflow` | `sprint-<projeto>` | Seleciona a próxima story e a executa como filho; checkpoints, escalonamento e triagem do adiado |
-| `StoryWorkflow` | `story-<projeto>-<story>` | Implementação → gates → revisão → integração |
+| `StoryWorkflow` | `story-<projeto>-<story>` | Implementação → gates → revisão → ataque → integração |
+| `AnaliseIssueWorkflow` | `issue-<projeto>-<n>` | Estima uma issue do GitHub e comenta nela depois da aprovação |
+| `OperacaoWorkflow` | `operacao` | Avisos no Telegram, backup e análise de logs, até ser cancelado |
 
 O `SprintWorkflow` executa uma story por vez, na ordem do planejamento, porque cada story parte do que a anterior entregou. Ele usa continue-as-new quando o servidor sugere.
 
@@ -43,6 +46,19 @@ O `SprintWorkflow` executa uma story por vez, na ordem do planejamento, porque c
 | `AtualizarStatusStory` | Marca a story no `sprint-status.yaml` | Status igual não regrava |
 | `ReabrirStory` | Devolve um spec `blocked` a `draft` | Só altera spec bloqueado |
 | `RegistrarAdiados` | Acrescenta o trabalho adiado ao `deferred-work.md` | Seção por story |
+| `GerarGrafo` | Monta o grafo de imports em `.chronos/tmp/grafo.json` e devolve o resumo | Regrava o mesmo arquivo |
+| `LerIssue` | Lê a issue com `gh` | Leitura |
+| `RedigirAnaliseIssue` | Confere os arquivos no worktree e escreve o comentário | Leitura |
+| `ComentarIssue` | Publica a análise aprovada | Atualiza o comentário da própria conta |
+| `PrepararAtaque` | Decide se o gate se aplica e sobe o ambiente | Depende do `subir` do produto |
+| `VarrerAlvos` | Roda o comando `ataque` e lê o SARIF | Repetível no ambiente efêmero |
+| `DispararRequisicoes` | Executa as requisições do agente nos alvos | Repetível no ambiente efêmero |
+| `DerrubarAmbiente` | Roda `derrubar` | Depende do `derrubar` do produto |
+| `NotificarPendencias` | Avisa no Telegram cada pausa nova | Pelo menos uma vez: uma queda no meio pode repetir o aviso |
+| `Avisar` | Envia uma mensagem do catálogo ao Telegram | Pelo menos uma vez |
+| `FazerBackup` | `pg_dumpall` do banco local, comprimido e conferido | Cada chamada gera um arquivo |
+| `ColetarLogs` | Agrupa erros e avisos, com segredos mascarados | Leitura |
+| `RegistrarDiagnostico` | Grava o relatório e avisa se houver erros | Um arquivo por dia |
 
 `DetectarEcossistema` e `ExecutarVerificacoes` confirmam os nomes propostos no ADR 0004.
 
@@ -65,8 +81,9 @@ Toda pausa humana é a etapa `aguardando-humano` com uma pendência que lista as
    - O prompt de correção (`domain.ContextoGates`) tem orçamento de 12 KB. O cabeçalho fica sempre, e o orçamento é dividido entre os gates obrigatórios vermelhos: cada um guarda a cauda da própria saída, e o que um gate curto não usa vai para os outros. Quando nem os títulos cabem, os gates que sobram são nomeados numa linha, em vez de sumirem.
    - A troca está versionada com `GetVersion("contexto-gates-por-gate")`. Execuções iniciadas antes seguem com o corte único no texto inteiro (`ContextoGatesLegado`).
 4. **Revisão:** `bmad-code-review` em outra CLI, só com gates verdes. O revisor não altera o repositório. Achados `patch` voltam para a implementação; `decision-needed` pausa para uma pessoa; `defer` vira trabalho adiado.
-5. **Integração:** o ramo incorpora o branch base. Se a base trouxe commits, os gates rodam de novo antes da entrega. Conflito pausa para uma pessoa.
-6. **Escalonamento:** no limite de iterações, quando a IA bloqueia e quando a CLI falha, o workflow pausa. `retomar` concede novas iterações e leva o comentário ao prompt; `aprovar` segue com o que existe; `devolver` encerra com a etapa `devolvida`.
+5. **Ataque:** se a story alterou uma superfície do bloco `ataque` do perfil, na fila da revisão ([`seguranca.md`](../squad/seguranca.md#6-gates)). Vulnerabilidade confirmada volta para a implementação, até 2 vezes; depois pausa só com `retomar`, que concede mais uma, ou `devolver`.
+6. **Integração:** o ramo incorpora o branch base. Se a base trouxe commits, os gates rodam de novo antes da entrega. Conflito pausa para uma pessoa.
+7. **Escalonamento:** no limite de iterações, quando a IA bloqueia e quando a CLI falha, o workflow pausa. `retomar` concede novas iterações e leva o comentário ao prompt; `aprovar` segue com o que existe; `devolver` encerra com a etapa `devolvida`.
    - **Orçamento de custo:** com `orcamentoUsd` na entrada da story (ou da sprint, que o repassa), o workflow soma o custo de cada execução de CLI. Antes de uma nova implementação, correção ou revisão, se o gasto atingiu o teto, pausa com o motivo `fabrica.motivo.orcamento` e o detalhe `gasto/teto USD`. As opções são só `retomar`, que soma mais um teto do mesmo valor, e `devolver`; não há `aprovar`, porque integraria código que não passou pelos gates nem pela revisão. O limite de iterações não muda. Zero é sem teto. Só conta o custo que a CLI informa: execuções no Codex e no Gemini não somam.
      - Execuções que falham ou que o SDK repete (`FalhaDaCLI`, timeout, heartbeat) não trazem consumo, e o custo delas não conta. É o mesmo limite das métricas de IA.
      - O teto vale por execução do workflow: iniciar de novo uma story devolvida começa do zero.
@@ -74,6 +91,20 @@ Toda pausa humana é a etapa `aguardando-humano` com uma pendência que lista as
      - Implante o worker antes do CLI: um worker antigo ignora `orcamentoUsd` e roda sem teto.
 
 A etapa `falhou` fica para o que não tem conserto por decisão humana dentro do workflow: entrada inválida, perfil ausente ou inválido.
+
+## Contexto em grafo
+
+`GerarGrafo` aplica as expressões do bloco `grafo` do pacote aos arquivos de cada componente e liga cada import a um arquivo ou pasta do repositório. O prompt de implementação, correção, revisão, ataque e análise de issue recebe até 4.000 bytes: os arquivos alterados com quem os importa e o que importam, e os nós mais importados. O grafo inteiro fica no worktree.
+
+É aproximado: import dinâmico, alias de build e injeção de dependência não aparecem. Uma falha não para a story, só vai para o histórico resumido.
+
+## Execução somente leitura
+
+Prompt com texto de terceiros (issue, resposta de alvo, log) usa `soLeitura` em `ExecutarSkill`: o Claude só com `Read`, `Grep` e `Glob`, e o Codex na sandbox `read-only`. A saída vem do texto final da CLI. `CHRONOS_ARGS_<CLI>` não vale nesse modo, e o Gemini é recusado.
+
+## Operação
+
+`OperacaoWorkflow` acorda a cada intervalo (padrão 1 min), lista as execuções em `aguardando-humano` e avisa no Telegram as que ainda não avisou. A cada 24 h faz o backup e analisa os logs. A IA que diagnostica recebe só o resumo mascarado, e a falta dela não impede o relatório. Uso e restauração: [`workers/fabrica/README.md`](../../workers/fabrica/README.md#operação).
 
 ## Resultado de um skill
 

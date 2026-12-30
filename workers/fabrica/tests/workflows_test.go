@@ -44,6 +44,7 @@ func ambienteDaSuite(t *testing.T, suite *testsuite.WorkflowTestSuite, semPadrao
 	env := suite.NewTestWorkflowEnvironment()
 	workflows.Registrar(env)
 	(&activities.Atividades{}).Registrar(env)
+	(&activities.Operacao{}).Registrar(env)
 	// Respostas padrão das activities de Git e arquivo; um teste pode dispensar as que quer controlar.
 	padrao := func(nome string, retorno ...any) {
 		for _, s := range semPadrao {
@@ -62,6 +63,9 @@ func ambienteDaSuite(t *testing.T, suite *testsuite.WorkflowTestSuite, semPadrao
 	padrao(domain.AtividadeAtualizarComBase, domain.SaidaAtualizacao{Commit: "c1"}, nil)
 	padrao(domain.AtividadeIntegrarWorktree, domain.SaidaIntegracao{Modo: domain.IntegracaoMerge, Commit: "c9"}, nil)
 	padrao(domain.AtividadeRemoverWorktree, nil)
+	padrao(domain.AtividadeGerarGrafo, domain.SaidaGrafo{}, nil)
+	padrao(domain.AtividadePrepararAtaque, domain.SaidaPrepararAtaque{}, nil)
+	padrao(domain.AtividadeDerrubarAmbiente, nil)
 	return env
 }
 

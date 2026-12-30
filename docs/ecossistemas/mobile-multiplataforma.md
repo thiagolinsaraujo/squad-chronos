@@ -1,7 +1,7 @@
 ---
 id: mobile-multiplataforma
 nome: Mobile multiplataforma (Flutter, React Native)
-versao_pacote: 1
+versao_pacote: 2
 responsavel: "[a definir]"
 linguagens: [dart, typescript]
 marcadores: [pubspec.yaml, app.json, metro.config.js]
@@ -29,6 +29,9 @@ variantes:
     testar: npm test
     testar_e2e: maestro test .maestro
     seguranca: npm audit --audit-level=high --omit=dev
+grafo:
+  extensoes: [.dart, .ts, .tsx, .js, .jsx]
+  importa: ['(?:from|import|require\()\s*["'']([^"'']+)["'']']
 ---
 
 # Mobile multiplataforma

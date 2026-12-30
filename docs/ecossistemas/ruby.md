@@ -1,7 +1,7 @@
 ---
 id: ruby
 nome: Ruby (Ruby on Rails)
-versao_pacote: 1
+versao_pacote: 2
 responsavel: "[a definir]"
 linguagens: [ruby]
 marcadores: [Gemfile]
@@ -24,6 +24,9 @@ variantes:
   minitest:
     testar: bin/rails test
     testar_e2e: bin/rails test:system
+grafo:
+  extensoes: [.rb]
+  importa: ['^\s*require(?:_relative)?\s+["'']([^"'']+)["'']']
 ---
 
 # Ruby on Rails

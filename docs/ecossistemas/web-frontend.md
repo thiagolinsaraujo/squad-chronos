@@ -1,7 +1,7 @@
 ---
 id: web-frontend
 nome: Frontend web (React, Next.js, Angular, Vue, Nuxt)
-versao_pacote: 1
+versao_pacote: 2
 responsavel: "[a definir]"
 linguagens: [typescript, javascript]
 marcadores: [package.json]
@@ -36,6 +36,9 @@ variantes:
     testar: npx ng test --watch=false
   vue:
     tipos: npx vue-tsc --noEmit
+grafo:
+  extensoes: [.ts, .tsx, .js, .jsx, .vue, .svelte]
+  importa: ['(?:from|import|require\()\s*["'']([^"'']+)["'']']
 ---
 
 # Frontend web

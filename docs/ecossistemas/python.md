@@ -1,7 +1,7 @@
 ---
 id: python
 nome: Python (FastAPI, Django, Flask)
-versao_pacote: 1
+versao_pacote: 2
 responsavel: "[a definir]"
 linguagens: [python]
 marcadores: [pyproject.toml, requirements.txt, setup.py]
@@ -35,6 +35,9 @@ variantes:
   django:
     build: uv run python manage.py check
     testar: uv run pytest
+grafo:
+  extensoes: [.py]
+  importa: ['^\s*(?:from|import)\s+([\w.]+)']
 ---
 
 # Python

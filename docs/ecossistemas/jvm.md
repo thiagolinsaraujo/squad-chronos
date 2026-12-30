@@ -1,7 +1,7 @@
 ---
 id: jvm
 nome: JVM (Java e Kotlin no servidor)
-versao_pacote: 1
+versao_pacote: 2
 responsavel: "[a definir]"
 linguagens: [java, kotlin]
 marcadores: [pom.xml, build.gradle, build.gradle.kts]
@@ -28,6 +28,9 @@ variantes:
     testar_integracao: ./gradlew --no-daemon integrationTest
     arquitetura: ./gradlew --no-daemon test --tests '*ArchTest'
     seguranca: ./gradlew --no-daemon dependencyCheckAnalyze
+grafo:
+  extensoes: [.java, .kt]
+  importa: ['^\s*import\s+(?:static\s+)?([\w.]+)']
 ---
 
 # JVM (Java e Kotlin)

@@ -1,7 +1,7 @@
 ---
 id: dotnet
 nome: .NET (C# / ASP.NET Core)
-versao_pacote: 1
+versao_pacote: 2
 responsavel: "[a definir]"
 linguagens: [csharp]
 marcadores: ["*.sln", "*.slnx", "*.csproj", global.json]
@@ -18,6 +18,9 @@ comandos:
   testar_integracao: dotnet test --no-restore --filter "Category=Integration"
   arquitetura: dotnet test --no-restore --filter "Category=Architecture"
   seguranca: "dotnet list package --vulnerable --include-transitive | tee /dev/stderr | (! grep -q 'has the following vulnerable packages')"   # o comando sozinho sai com 0 mesmo com vulnerabilidades
+grafo:
+  extensoes: [.cs]
+  importa: ['^\s*(?:global\s+)?using\s+(?:static\s+)?([\w.]+)\s*;']
 ---
 
 # .NET

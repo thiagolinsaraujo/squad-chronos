@@ -1,7 +1,7 @@
 ---
 id: go
 nome: Go
-versao_pacote: 1
+versao_pacote: 2
 responsavel: "[a definir]"
 linguagens: [go]
 marcadores: [go.mod]
@@ -17,6 +17,9 @@ comandos:
   testar: go test -race -count=1 ./...
   testar_integracao: go test -race -count=1 -tags=integration ./...
   seguranca: govulncheck ./...
+grafo:
+  extensoes: [.go]
+  importa: ['^\s*(?:import\s+)?(?:[\w.]+\s+)?"([^"\s]+)"\s*$']
 ---
 
 # Go

@@ -41,10 +41,10 @@ A fábrica é agnóstica à stack do produto (ADR 0004). Não confunda a linguag
 - `bin/chronos install` → `bin/chronos guia`: instala e guia o ambiente local (ver `installer/README.md`)
 - `bin/chronos painel --abrir`: painel com as abas Quadro, Fluxo, Saúde, IA e Qualidade (métricas do Temporal e da fábrica, lidas do Prometheus em 127.0.0.1:8235); `--demo` para dados de exemplo
 - `make worker`: compila o worker da fábrica em `bin/chronos-worker`; `make worker-test` (unitários, workflows e replay), `make worker-lint` (`workflowcheck`), `make worker-integracao`; `make test` roda tudo
-- `bin/chronos-worker` + `bin/chronos fabrica onboarding|planejar|sprint|story|estado|decidir|pendentes`: roda e opera a fábrica (ver `workers/fabrica/README.md`, ADR 0006)
+- `bin/chronos-worker` + `bin/chronos fabrica onboarding|planejar|sprint|story|issue|operar|estado|decidir|pendentes`: roda e opera a fábrica (ver `workers/fabrica/README.md`, ADR 0006)
 - `make temporal-dev`: servidor local leve (precisa do CLI `temporal`)
 - `make temporal-up` / `make temporal-down`: o mesmo compose do instalador, a partir do repositório (exige `.env`, ver `.env.example`)
 
 Mensagens do instalador e do worker ficam em `comum/i18n/locales/` (pt-BR, es-419, en). Nunca escreva texto de usuário direto no código Go: crie a chave nos três catálogos.
-Search attributes `Squad`, `Pais`, `Projeto`, `Componente`, `Story` e `Etapa` são contrato (ADR 0005). Todo workflow da fábrica deve atualizar `Etapa` a cada transição, senão a execução não aparece no painel.
+Search attributes `Squad`, `Pais`, `Projeto`, `Componente`, `Story` e `Etapa` são contrato (ADR 0005). Todo workflow da fábrica deve atualizar `Etapa` a cada transição, senão a execução não aparece no painel. Exceção: `OperacaoWorkflow`, que não é entrega (ADR 0011).
 Funções de `workers/fabrica/domain` são chamadas de dentro de workflows: sem I/O, sem `fmt.Fprintf` em builders e sem iterar mapas. O estado dos workflows guarda códigos de mensagem (`fabrica.motivo.*`, `fabrica.evento.*`), nunca texto.

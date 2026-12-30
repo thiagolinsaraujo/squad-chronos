@@ -18,6 +18,10 @@ import (
 // Gates são os nomes padronizados de gate (docs/squad/README.md).
 var Gates = []string{"instalar", "formatar", "lint", "tipos", "build", "testar", "testar_integracao", "testar_e2e", "arquitetura", "seguranca"}
 
+// GateAtaque é o gate do passo 8A (ADR 0009). Fica fora de Gates porque não roda com os demais: quem o liga
+// é o bloco `ataque` do perfil, e o comando (opcional, uma varredura com relatório SARIF) vem do pacote ou do perfil.
+const GateAtaque = "ataque"
+
 // GatesObrigatoriosPadrao vale quando o perfil não define politicas.gates_obrigatorios.
 var GatesObrigatoriosPadrao = []string{"instalar", "formatar", "lint", "build", "testar", "seguranca"}
 
@@ -35,6 +39,15 @@ type Pacote struct {
 	ArquiteturaPadrao string                       `yaml:"arquitetura_padrao"`
 	Comandos          map[string]string            `yaml:"comandos"`
 	Variantes         map[string]map[string]string `yaml:"variantes"`
+	// Grafo diz como ler as dependências entre arquivos (contexto em grafos, ADR 0011); vazio deixa o componente fora do grafo.
+	Grafo Grafo `yaml:"grafo"`
+}
+
+// Grafo é o bloco `grafo` do pacote: quais arquivos entram e como achar o que cada um importa.
+type Grafo struct {
+	Extensoes []string `yaml:"extensoes"`
+	// Importa são expressões regulares (RE2) aplicadas linha a linha; o primeiro grupo é o alvo do import.
+	Importa []string `yaml:"importa"`
 }
 
 // ParseFrontmatter extrai e decodifica o bloco YAML entre os marcadores `---`.

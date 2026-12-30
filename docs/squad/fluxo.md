@@ -1,6 +1,6 @@
 # Fluxograma da squad
 
-Fluxo completo decidido nos ADRs [0006](../adr/0006-arquitetura-da-fabrica.md), [0008](../adr/0008-refinamento-bdd-e-pipeline-de-qualidade.md) e [0009](../adr/0009-seguranca-no-desenvolvimento.md), com o detalhe em [`pipeline-da-story.md`](pipeline-da-story.md) e [`seguranca.md`](seguranca.md). **Nem tudo está implementado:** a borda de cada caixa mostra a situação em 2026-12-03.
+Fluxo completo decidido nos ADRs [0006](../adr/0006-arquitetura-da-fabrica.md), [0008](../adr/0008-refinamento-bdd-e-pipeline-de-qualidade.md) e [0009](../adr/0009-seguranca-no-desenvolvimento.md), com o detalhe em [`pipeline-da-story.md`](pipeline-da-story.md) e [`seguranca.md`](seguranca.md). **Nem tudo está implementado:** a borda de cada caixa mostra a situação em 2026-12-03, com o passo 8A atualizado em 2026-12-30.
 
 | Borda | Situação |
 |---|---|
@@ -88,7 +88,7 @@ flowchart TD
         D1 --> D2{Dentro do orçamento?}:::novo
         D0 -->|não| A0
         D2 -->|sim| A0{"Superfície exposta<br/>ou risco alto?"}:::novo
-        A0 -->|sim| A1["8A · DAST, fuzz e agente atacante<br/>ambiente efêmero"]:::novo
+        A0 -->|sim| A1["8A · DAST, fuzz e agente atacante<br/>ambiente efêmero"]:::parcial
         A1 --> A2{Sem achado confirmado?}:::novo
         A0 -->|não| N1
         A2 -->|sim| N1["9 · Atualizar com a base"]:::ok

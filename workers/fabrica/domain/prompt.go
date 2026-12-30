@@ -40,7 +40,7 @@ func invocar(cli, skill, argumentos string) string {
 
 // PromptImplementacao monta o primeiro despacho de uma story para o bmad-build-auto.
 // O texto vai sem rodapé: o skill trata o prompt como intenção, e o resultado sai pelo on_complete.
-func PromptImplementacao(cli string, e EntradaStory, orientacao string) string {
+func PromptImplementacao(cli string, e EntradaStory, orientacao, grafo string) string {
 	var arg string
 	switch {
 	case e.ArquivoSpec != "":
@@ -54,7 +54,7 @@ func PromptImplementacao(cli string, e EntradaStory, orientacao string) string {
 		}
 		arg += " from the epics in the planning artifacts."
 	}
-	for _, extra := range []string{e.Instrucoes, orientacao} {
+	for _, extra := range []string{e.Instrucoes, orientacao, grafo} {
 		if s := strings.TrimSpace(extra); s != "" {
 			arg += "\n\n" + s
 		}
@@ -63,7 +63,7 @@ func PromptImplementacao(cli string, e EntradaStory, orientacao string) string {
 }
 
 // PromptCorrecao pede uma correção focada, com a saída dos gates ou os achados da revisão como contexto.
-func PromptCorrecao(cli string, e EntradaStory, arquivoSpec, problemas, orientacao string) string {
+func PromptCorrecao(cli string, e EntradaStory, arquivoSpec, problemas, orientacao, grafo string) string {
 	arg := "Fix story " + e.Story + " so that it passes the quality gates and resolves the review findings listed below. Keep the story scope; do not rewrite unrelated code."
 	if arquivoSpec != "" {
 		arg += "\nStory spec (context, do not re-implement it from scratch): " + arquivoSpec
@@ -71,6 +71,9 @@ func PromptCorrecao(cli string, e EntradaStory, arquivoSpec, problemas, orientac
 	arg += "\n\n" + strings.TrimSpace(problemas)
 	if s := strings.TrimSpace(orientacao); s != "" {
 		arg += "\n\nHuman guidance:\n" + s
+	}
+	if grafo != "" {
+		arg += "\n\n" + grafo
 	}
 	return invocar(cli, SkillBuildAuto, arg)
 }
@@ -81,10 +84,13 @@ func PromptNovaRevisao(cli, arquivoSpec string) string {
 }
 
 // PromptRevisao monta a revisão independente (bmad-code-review) de uma story.
-func PromptRevisao(cli string, e EntradaStory, arquivoSpec, commitBase string) string {
+func PromptRevisao(cli string, e EntradaStory, arquivoSpec, commitBase, grafo string) string {
 	arg := "Review the changes of story " + e.Story + " on the current branch: every commit after " + commitBase + " (use `git diff " + commitBase + "...HEAD`)."
 	if arquivoSpec != "" {
 		arg += "\nStory spec: " + arquivoSpec
+	}
+	if grafo != "" {
+		arg += "\n\n" + grafo
 	}
 	return invocar(cli, SkillCodeReview, arg) + "\n\n---\n" + regrasAutonomia + "\n" + rodapeRevisao
 }

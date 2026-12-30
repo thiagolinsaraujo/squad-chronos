@@ -71,6 +71,19 @@ Segurança tem 2 correções por história e dentro do total de 8 da story (`pip
 
 `seguranca` segue como verificação de dependências e, no pacote de IaC, de configuração. Entram `segredos`, `sast`, `imagem` (quando há container) e `ataque`. Os comandos ficam nos pacotes (ADR 0004).
 
+### Gate `ataque`: o que está implementado (ADR 0011)
+
+1. Depois da revisão, `PrepararAtaque` compara os arquivos da story com `ataque.superficies` do perfil no commit base. Sem interseção, o gate é dispensado.
+2. A fábrica roda `subir` e espera cada alvo responder. Só aceita alvo em loopback.
+3. `VarrerAlvos` roda o comando `ataque` do componente, se houver. Ele recebe `CHRONOS_ALVOS` (separados por espaço) e grava SARIF 2.1.0 em `CHRONOS_RELATORIO`. Sem relatório válido, a varredura falhou.
+4. O agente atacante, somente leitura e na CLI da revisão, propõe requisições em até 4 rodadas. A fábrica dispara, sem proxy e sem seguir redirecionamento.
+5. Cada achado do agente é repetido pela fábrica. Confirmado e acima de baixo, volta para a correção. Não confirmado, vira trabalho adiado.
+6. O ambiente é derrubado sempre, inclusive em falha e cancelamento.
+
+Na pausa por ataque que não terminou, `retomar` repete o ataque; `retomar` com comentário manda a story para a correção.
+
+**Ainda falta:** acionar pelo risco alto (não há cálculo de risco), teste de regressão escrito por outro agente, bloqueio de rede do ambiente e as correções F1 a F7.
+
 ## 7. Fora do escopo
 
 - Pentest humano, assinatura e aprovação de segurança. O pentest é do time de cada empresa.

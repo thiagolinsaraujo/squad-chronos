@@ -44,7 +44,12 @@ comandos:                      # chaves = nomes de gate (docs/squad/README.md)
   build: go build ./...
   testar: go test -race ./...
 variantes: {}                  # opcional: ferramenta → comandos que substituem os padrões
+grafo:                         # opcional: contexto de dependências para a IA (ADR 0011)
+  extensoes: [.go]
+  importa: ['"([^"]+)"']       # expressões Go aplicadas linha a linha; o grupo 1 é o módulo importado
 ```
+
+Sem o bloco `grafo`, a IA trabalha sem esse contexto. Produto já instalado só o recebe quando o pacote em `.chronos/ecossistemas/` for atualizado. O comando `ataque` é opcional e segue o contrato de [`docs/squad/seguranca.md`](../squad/seguranca.md#6-gates).
 
 Os comandos rodam na pasta do componente (`caminho` no perfil). Use só comandos não interativos e que terminem com código de saída diferente de zero quando o gate falha.
 

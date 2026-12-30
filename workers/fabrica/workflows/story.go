@@ -15,6 +15,7 @@ const (
 	faseImplementar = iota
 	faseVerificar
 	faseRevisar
+	faseAtacar
 	faseIntegrar
 	faseFim
 )
@@ -27,9 +28,10 @@ const (
 )
 
 // StoryWorkflow leva uma story do backlog ao branch base:
-// implementação (bmad-build-auto) → gates do componente → revisão por outra CLI → integração.
+// implementação (bmad-build-auto) → gates do componente → revisão por outra CLI → ataque, se a
+// story mexeu em superfície exposta → integração.
 //
-// Gate vermelho ou achado de revisão volta para a implementação com o problema como contexto e
+// Gate vermelho, achado de revisão ou vulnerabilidade confirmada volta para a implementação com o problema como contexto e
 // conta no limite de iterações. No limite, e sempre que a IA bloqueia ou falha, o workflow pausa
 // em `aguardando-humano` até o signal `decidir`.
 func StoryWorkflow(ctx workflow.Context, in domain.EntradaStory) (domain.ResultadoStory, error) {
@@ -100,6 +102,8 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 		adiados     []domain.ItemAdiado
 		gasto       float64           // custo em USD das execuções de CLI da story (só as que informam custo)
 		teto        = in.OrcamentoUSD // zero ou negativo: sem teto
+		correcoes   = 0               // correções pedidas pelo ataque, até LimiteCorrecoesSeguranca
+		vulneravel  bool              // há vulnerabilidade confirmada que nenhum ataque posterior deu por resolvida
 	)
 	devolver := func(motivo string) error {
 		res.Etapa, res.Motivo, res.Iteracoes, res.Adiados = domain.EtapaDevolvida, motivo, iteracao, adiados
@@ -145,7 +149,11 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 		switch fase {
 		case faseImplementar:
 			if iteracao >= limiteAtual {
-				d, err := escalar(domain.MotivoLimite, problema, domain.AcaoRetomar, domain.AcaoAprovar, domain.AcaoDevolver)
+				opcoes := []string{domain.AcaoRetomar, domain.AcaoAprovar, domain.AcaoDevolver}
+				if vulneravel { // vulnerabilidade confirmada não se aprova: corrige-se ou devolve-se (ADR 0009)
+					opcoes = []string{domain.AcaoRetomar, domain.AcaoDevolver}
+				}
+				d, err := escalar(domain.MotivoLimite, problema, opcoes...)
 				if err != nil {
 					return err
 				}
@@ -154,7 +162,7 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 					return devolver(domain.MotivoLimite)
 				case domain.AcaoAprovar:
 					x.evento(domain.EventoAprovadoPorHumano, d.Autor)
-					fase = faseIntegrar
+					fase = faseAposRevisao(x.ctx)
 					continue
 				}
 			}
@@ -173,14 +181,14 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 			switch modo {
 			case modoCorrecao:
 				x.etapa(domain.EtapaImplementacao, domain.EventoCorrigindo, fila)
-				entrada.Prompt = domain.PromptCorrecao(cli(fila), in, arquivoSpec, problema, orientacao)
+				entrada.Prompt = domain.PromptCorrecao(cli(fila), in, arquivoSpec, problema, orientacao, t.grafoDaStory(fila))
 			case modoNovaRevisao:
 				x.etapa(domain.EtapaImplementacao, domain.EventoNovaRevisao, fila)
 				entrada.Prompt = domain.PromptNovaRevisao(cli(fila), arquivoSpec)
 				entrada.SpecEsperado = arquivoSpec
 			default:
 				x.etapa(domain.EtapaImplementacao, domain.EventoImplementando, fila)
-				entrada.Prompt = domain.PromptImplementacao(cli(fila), in, orientacao)
+				entrada.Prompt = domain.PromptImplementacao(cli(fila), in, orientacao, t.grafoDaStory(fila))
 				entrada.SpecEsperado = domain.SpecEsperado(in)
 			}
 			var r domain.ResultadoSkill
@@ -274,10 +282,11 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 			if err := t.preparar(fila); err != nil {
 				return err
 			}
+			grafo := t.grafoDaStory(fila)
 			var r domain.ResultadoSkill
 			errRev := x.chamar(opIA, fila, domain.AtividadeExecutarSkill, domain.EntradaSkill{
 				Worktree: t.wt.Caminho, Skill: domain.SkillCodeReview,
-				Prompt: domain.PromptRevisao(cli(fila), in, arquivoSpec, t.wt.CommitBase),
+				Prompt: domain.PromptRevisao(cli(fila), in, arquivoSpec, t.wt.CommitBase, grafo),
 			}, &r)
 			x.medirIA(fila, r, errRev)
 			gasto += domain.CustoDoConsumo(r.Consumo)
@@ -307,7 +316,7 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 					return devolver(domain.MotivoRevisaoBloqueada)
 				case domain.AcaoAprovar:
 					x.evento(domain.EventoAprovadoPorHumano, d.Autor)
-					revisada, fase = true, faseIntegrar
+					revisada, fase = true, faseAposRevisao(x.ctx)
 				}
 			case domain.TemAchado(r.Achados, "decision-needed"):
 				x.evento(domain.EventoRevisaoMudancas, r.Resumo)
@@ -321,7 +330,7 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 					return devolver(domain.MotivoDecisaoRevisao)
 				case domain.AcaoAprovar:
 					x.evento(domain.EventoAprovadoPorHumano, d.Autor)
-					revisada, fase = true, faseIntegrar
+					revisada, fase = true, faseAposRevisao(x.ctx)
 				default:
 					modo, fase = modoCorrecao, faseImplementar
 				}
@@ -330,8 +339,70 @@ func rodarStory(x *execucao, in domain.EntradaStory, res *domain.ResultadoStory)
 				problema, modo, fase = domain.ContextoAchados(r.Achados, "patch"), modoCorrecao, faseImplementar
 			default:
 				x.evento(domain.EventoRevisaoAprovada, r.Resumo)
-				revisada, fase = true, faseIntegrar
+				revisada, fase = true, faseAposRevisao(x.ctx)
 			}
+
+		case faseAtacar:
+			if devolveu, err := conferirOrcamento(); err != nil {
+				return err
+			} else if devolveu {
+				return devolver(domain.MotivoOrcamento)
+			}
+			// Quem ataca é a CLI da revisão, nunca a que implementou (ADR 0009).
+			fila := filaRev()
+			if x.estado.Etapa == domain.EtapaAguardandoHumano {
+				// Depois de uma decisão, a execução sai logo da lista de pendentes.
+				x.etapa(domain.EtapaVerificacao, domain.EventoRetomada)
+			}
+			at, errAt := x.atacar(t, fila, in.Story)
+			gasto += at.custo
+			if errAt != nil {
+				if temporal.IsCanceledError(errAt) || x.ctx.Err() != nil {
+					return errAt
+				}
+				// Ataque que não terminou não aprova nem reprova: sem `aprovar`, e sem gastar iteração.
+				d, err := x.aguardar(domain.Pendencia{Motivo: domain.MotivoAtaqueFalhou, Detalhe: errAt.Error(),
+					Opcoes: []string{domain.AcaoRetomar, domain.AcaoDevolver}})
+				if err != nil {
+					return err
+				}
+				if d.Acao == domain.AcaoDevolver {
+					return devolver(domain.MotivoAtaqueFalhou)
+				}
+				if d.Comentario != "" {
+					// O ambiente pode não subir por causa da própria story: com orientação, volta para a correção.
+					problema, orientacao = errAt.Error(), d.Comentario
+					modo, fase = modoCorrecao, faseImplementar
+				}
+				continue
+			}
+			if at.dispensado {
+				// Uma correção que tira o arquivo da superfície também encerra o problema.
+				x.evento(domain.EventoAtaqueDispensado, "")
+				vulneravel, fase = false, faseIntegrar
+				continue
+			}
+			x.medirVerificacao(gateAtaque(at.componentes, len(at.bloqueios) == 0), false)
+			adiados = juntarAdiados(adiados, in.Story, at.adiados)
+			if len(at.bloqueios) == 0 {
+				x.evento(domain.EventoAtaqueLimpo, "")
+				vulneravel, fase = false, faseIntegrar
+				continue
+			}
+			x.evento(domain.EventoAtaqueAchados, titulosDe(at.bloqueios))
+			vulneravel, problema = true, domain.ContextoVulnerabilidades(at.bloqueios, at.feitas)
+			if correcoes >= domain.LimiteCorrecoesSeguranca {
+				d, err := escalar(domain.MotivoAtaque, problema, domain.AcaoRetomar, domain.AcaoDevolver)
+				if err != nil {
+					return err
+				}
+				if d.Acao == domain.AcaoDevolver {
+					return devolver(domain.MotivoAtaque)
+				}
+				correcoes = domain.LimiteCorrecoesSeguranca - 1 // `retomar` concede uma correção (ADR 0008)
+			}
+			correcoes++
+			modo, fase = modoCorrecao, faseImplementar
 
 		case faseIntegrar:
 			fila := filaImpl()

@@ -50,6 +50,14 @@ func (a *Atividades) Registrar(w Registro) {
 		domain.AtividadeAtualizarStatusStory:   a.AtualizarStatusStory,
 		domain.AtividadeReabrirStory:           a.ReabrirStory,
 		domain.AtividadeRegistrarAdiados:       a.RegistrarAdiados,
+		domain.AtividadeGerarGrafo:             a.GerarGrafo,
+		domain.AtividadeLerIssue:               a.LerIssue,
+		domain.AtividadeRedigirAnaliseIssue:    a.RedigirAnaliseIssue,
+		domain.AtividadeComentarIssue:          a.ComentarIssue,
+		domain.AtividadePrepararAtaque:         a.PrepararAtaque,
+		domain.AtividadeVarrerAlvos:            a.VarrerAlvos,
+		domain.AtividadeDispararRequisicoes:    a.DispararRequisicoes,
+		domain.AtividadeDerrubarAmbiente:       a.DerrubarAmbiente,
 	} {
 		w.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: nome})
 	}

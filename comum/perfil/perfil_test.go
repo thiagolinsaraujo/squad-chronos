@@ -95,3 +95,34 @@ func TestSugestaoGeradaEValida(t *testing.T) {
 		}
 	}
 }
+
+func TestAlvoDeAtaqueSoNestaMaquina(t *testing.T) {
+	for alvo, quer := range map[string]bool{
+		"http://localhost:8080": true, "https://127.0.0.1": true, "http://[::1]:3000/api": true,
+		"http://example.com": false, "http://10.0.0.5": false, "http://localhost.example.com": false,
+		"http://localhost@example.com": false, "file:///etc/passwd": false, "": false,
+	} {
+		if got := AlvoLocal(alvo); got != quer {
+			t.Errorf("%q: %v", alvo, got)
+		}
+	}
+}
+
+func TestValidarBlocoAtaque(t *testing.T) {
+	erros := func(a *Ataque) int {
+		n := 0
+		for _, p := range Validar(t.TempDir(), &Perfil{Versao: 1, Projeto: "x", Ataque: a}, pacotes(t)) {
+			if p.Erro {
+				n++
+			}
+		}
+		return n
+	}
+	base := erros(nil)
+	if n := erros(&Ataque{Superficies: []string{"api"}, Subir: "a", Derrubar: "b", Alvos: []string{"http://localhost:1"}}); n != base {
+		t.Errorf("bloco válido acrescentou %d erros", n-base)
+	}
+	if n := erros(&Ataque{Alvos: []string{"http://example.com"}}); n != base+3 {
+		t.Errorf("esperava 3 erros a mais, veio %d", n-base)
+	}
+}

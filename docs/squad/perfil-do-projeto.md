@@ -66,6 +66,20 @@ politicas:
 | `componentes[].comandos` | Não | Sobrescreve comandos do pacote, chave = nome do gate |
 | `contratos` | Não | Contratos entre componentes (OpenAPI, AsyncAPI, gRPC/proto, GraphQL) |
 | `politicas` | Não | Gates exigidos, limite de iterações, branch base |
+| `ataque` | Não | Liga o gate `ataque`; sem ele, a story não é atacada |
+| `ataque.superficies` | Com `ataque` | Pastas ou arquivos expostos (rotas, telas, webhooks). Mudar um deles aciona o gate |
+| `ataque.subir` / `ataque.derrubar` | Com `ataque` | Comandos, na raiz, que sobem e derrubam o ambiente efêmero. `subir` precisa terminar, deixando o ambiente no ar |
+| `ataque.alvos` | Com `ataque` | URLs do ambiente. Só `localhost`, `127.0.0.1` ou `::1` |
+
+```yaml
+ataque:
+  superficies: [services/api/src/main/java/loja/web]
+  subir: docker compose -f compose.ataque.yml up -d --wait
+  derrubar: docker compose -f compose.ataque.yml down -v
+  alvos: ["http://localhost:18080"]
+```
+
+Use só dados sintéticos e credenciais descartáveis nesse ambiente.
 
 ## Resolução de comandos
 

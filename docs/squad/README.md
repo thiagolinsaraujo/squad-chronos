@@ -93,7 +93,8 @@ Decididos e ainda não implementados. Entram com os mesmos nomes padronizados, c
 | `mutacao` | 100% dos mutantes válidos mortos no código alterado, em risco médio e alto | Onda 3 (ADR 0008) |
 | `imagem` | Vulnerabilidades na imagem de container | Onda 3 (ADR 0009) |
 | `desempenho` | p95, erros e vazão no orçamento, em caminho crítico | Onda 4 (ADR 0008) |
-| `ataque` | DAST, fuzz e agente atacante em ambiente efêmero | Onda 4 (ADR 0009) |
+
+O gate `ataque` (passo 8A) já roda quando o perfil tem o bloco `ataque`: ver [`seguranca.md`](seguranca.md#6-gates) e o ADR 0011. Nenhum pacote traz comando de DAST; sem ele, só o agente atacante roda.
 
 ## Monorepo e projetos poliglotas
 

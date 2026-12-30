@@ -20,6 +20,7 @@ O worker lê endereço e namespace de `~/.chronos/config.json` (gravado pelo `ch
 | `--orquestracao` | | `true`: atende também a fila de workflows |
 | `--paralelo` | | 2 activities simultâneas por fila |
 | `--pacotes` | `CHRONOS_PACOTES` | `~/.chronos/ecossistemas` |
+| `--ops` | `CHRONOS_OPS` | Ligado se existir `~/.chronos/ops.env`: atende a fila `chronos-ops` e grava o log em `~/.chronos/logs/chronos-worker.log` |
 | `--metricas` | `CHRONOS_METRICAS` | `127.0.0.1:8236`; vazio desliga o endpoint `/metrics` |
 
 **Atenção:** as CLIs de IA rodam com aprovação automática dentro dos worktrees (`~/.chronos/worktrees`), porque o `bmad-build-auto` precisa executar scripts e testes sem perguntar. Em produção, rode o worker em container ou VM (`infra/workers/`). `CHRONOS_ARGS_CLAUDE`, `CHRONOS_ARGS_CODEX` e `CHRONOS_ARGS_GEMINI` substituem as opções padrão de cada CLI.
@@ -44,6 +45,8 @@ chronos fabrica sprint <repo>                # executa as stories em ordem
 chronos fabrica story <repo> <story>         # uma story só
 chronos fabrica story <repo> <story> --orcamento 10   # pausa quando a story gastar 10 USD (também em sprint)
 
+chronos fabrica issue <repo> 42              # estima a issue 42; aprovar publica o comentário
+
 chronos fabrica pendentes                    # o que espera decisão humana
 chronos fabrica decidir <id> aprovar|retomar|devolver -m "comentário"
 chronos fabrica rotear <id> --revisao ia-gemini
@@ -51,12 +54,37 @@ chronos fabrica rotear <id> --revisao ia-gemini
 
 O produto precisa ter o BMAD instalado (`_bmad/`). O painel (`chronos painel --abrir`) mostra a etapa de cada execução.
 
+## Operação
+
+Avisa no Telegram quando uma execução espera decisão, faz backup do Temporal local e analisa os logs (ADR 0011).
+
+1. Crie um bot com o @BotFather e grave `~/.chronos/ops.env`, com permissão `600`:
+
+   ```sh
+   TELEGRAM_BOT_TOKEN=...
+   TELEGRAM_CHAT_ID=...
+   ```
+
+2. Reinicie o worker (`--ops` liga sozinho com esse arquivo) e rode `chronos fabrica operar`. `--parar` encerra, e `--backup 0` ou `--logs 0` desligam uma parte.
+
+Sem Telegram, backup e logs funcionam com `chronos-worker --ops`. O aviso leva projeto, story, motivo e os comandos para decidir, nunca o detalhe da pendência. A decisão continua na CLI.
+
+- **Backups:** `~/.chronos/backups/chronos-<data>.sql.gz`, os 7 mais novos. Contêm o histórico dos workflows, inclusive prompts. O `.env` não entra: guarde-o à parte.
+- **Relatórios de log:** `~/.chronos/logs/analise-<data>.md`.
+
+Para restaurar, com o banco **vazio** (volume novo) e só o PostgreSQL no ar:
+
+```sh
+gunzip -c <backup> | docker compose -f ~/.chronos/infra/temporal/docker-compose.yml --env-file ~/.chronos/.env exec -T postgresql psql -U temporal -d postgres
+```
+
 ## Contrato
 
 | Task queue | Registra |
 |---|---|
-| `chronos-orquestracao` | Workflows `OnboardingProjetoWorkflow`, `PlanejamentoWorkflow`, `SprintWorkflow`, `StoryWorkflow` |
-| `ia-claude`, `ia-codex`, `ia-gemini`, `ia-<cli>-<ambiente>` | Activities (lista no ADR 0006) |
+| `chronos-orquestracao` | Workflows `OnboardingProjetoWorkflow`, `PlanejamentoWorkflow`, `SprintWorkflow`, `StoryWorkflow`, `AnaliseIssueWorkflow`, `OperacaoWorkflow` |
+| `ia-claude`, `ia-codex`, `ia-gemini`, `ia-<cli>-<ambiente>` | Activities (lista nos ADRs 0006 e 0011) |
+| `chronos-ops` | Activities da operação (ADR 0011) |
 
 Signals `decidir` e `alterarRoteamento`; query `estado`. Os nomes ficam em `domain/contrato.go` e não mudam sem ADR.
 
@@ -65,9 +93,9 @@ Signals `decidir` e `alterarRoteamento`; query `estado`. Os nomes ficam em `doma
 | Pasta | Conteúdo |
 |---|---|
 | `domain/` | Contrato, roteamento, prompts, leitura de resultados e plano de gates. Sem I/O: é o que os workflows podem chamar |
-| `workflows/` | Os quatro workflows; só APIs do SDK |
+| `workflows/` | Os seis workflows; só APIs do SDK |
 | `activities/` | Efeitos colaterais: worktree, skill, gates, perfil e arquivos de sprint |
-| `adapters/` | Processos, CLIs de IA e Git |
+| `adapters/` | Processos, CLIs de IA, Git, `gh`, Telegram, alvos de ataque e visibilidade do Temporal |
 | `metricas/` | Registro de métricas e endpoint `/metrics` (formato texto do Prometheus) |
 | `worker/` | `main` do binário |
 | `tests/` | Workflows com o ambiente de teste do SDK, replay e integração |
@@ -77,7 +105,7 @@ Signals `decidir` e `alterarRoteamento`; query `estado`. Os nomes ficam em `doma
 ```sh
 make worker-test        # unitários, workflows simulados e replay
 make worker-lint        # workflowcheck: determinismo dos workflows
-make worker-integracao  # onboarding e story em um servidor Temporal de teste, com CLIs de IA falsas
+make worker-integracao  # onboarding, story com ataque, issue e operação em um servidor Temporal de teste, com CLIs de IA falsas
 ```
 
 ### Mudar um workflow
@@ -101,5 +129,8 @@ Remova caminhos e nomes da máquina do arquivo antes de versionar.
   - O teto vale por execução do workflow: iniciar de novo uma story devolvida começa do zero.
   - O comentário de `retomar` na pausa antes da revisão chega à próxima correção, não à revisão.
   - Implante o worker antes do CLI: um worker antigo ignora `orcamentoUsd` e roda sem teto.
+- O modo somente leitura das CLIs foi montado pela ajuda delas (`--help`) e testado com CLIs falsas, não com uma execução real.
+- A restauração do backup não foi testada de ponta a ponta.
+- O gate `ataque` depende das correções F1 a F7 para ser garantia, e não só redução de risco (ADR 0011).
 - O worker conecta sem TLS nem API key (ADR 0007).
 - Sem tracing; as métricas do SDK estão em `/metrics`.

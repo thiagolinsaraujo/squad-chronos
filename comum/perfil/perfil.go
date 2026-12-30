@@ -3,6 +3,8 @@ package perfil
 
 import (
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -42,6 +44,31 @@ type Perfil struct {
 	Descricao   string       `yaml:"descricao"`
 	Componentes []Componente `yaml:"componentes"`
 	Politicas   Politicas    `yaml:"politicas"`
+	// Ataque liga o gate `ataque` (passo 8A, ADR 0009); nil deixa o produto sem ataque automatizado.
+	Ataque *Ataque `yaml:"ataque"`
+}
+
+// Ataque é o bloco `ataque` do perfil: o que está exposto e como subir o ambiente efêmero que será atacado.
+type Ataque struct {
+	// Superficies são pastas ou arquivos, relativos à raiz: o ataque roda quando a story altera algum deles.
+	Superficies []string `yaml:"superficies"`
+	Subir       string   `yaml:"subir"`
+	Derrubar    string   `yaml:"derrubar"`
+	// Alvos são URLs do ambiente efêmero. Só loopback: a fábrica nunca ataca outra máquina.
+	Alvos []string `yaml:"alvos"`
+}
+
+// AlvoLocal informa se a URL aponta para esta máquina (http ou https em loopback).
+func AlvoLocal(alvo string) bool {
+	u, err := url.Parse(alvo)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
+		return false
+	}
+	if u.Hostname() == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(u.Hostname())
+	return ip != nil && ip.IsLoopback()
 }
 
 // Problema é um achado da validação.
@@ -134,7 +161,7 @@ func Validar(repo string, p *Perfil, pacotes []ecossistema.Pacote) []Problema {
 			aviso("perfil.framework_desconhecido", nome, c.Framework, pac.ID)
 		}
 		for g := range c.Comandos {
-			if !slices.Contains(ecossistema.Gates, g) {
+			if g != ecossistema.GateAtaque && !slices.Contains(ecossistema.Gates, g) {
 				aviso("perfil.comando_gate_desconhecido", nome, g)
 			}
 		}
@@ -142,6 +169,22 @@ func Validar(repo string, p *Perfil, pacotes []ecossistema.Pacote) []Problema {
 		for _, g := range obrigatorios {
 			if strings.TrimSpace(cmds[g]) == "" {
 				erro("perfil.gate_sem_comando", nome, g)
+			}
+		}
+	}
+	if a := p.Ataque; a != nil {
+		if len(a.Superficies) == 0 {
+			erro("perfil.ataque_sem_superficies")
+		}
+		if strings.TrimSpace(a.Subir) == "" || strings.TrimSpace(a.Derrubar) == "" {
+			erro("perfil.ataque_sem_ambiente")
+		}
+		if len(a.Alvos) == 0 {
+			erro("perfil.ataque_sem_alvos")
+		}
+		for _, alvo := range a.Alvos {
+			if !AlvoLocal(alvo) {
+				erro("perfil.ataque_alvo_externo", alvo)
 			}
 		}
 	}

@@ -10,13 +10,16 @@ import (
 	"time"
 )
 
-// Contrato da fábrica (ADR 0006), repetido aqui para o instalador não depender do SDK do Temporal.
+// Contrato da fábrica (ADR 0006, ADR 0011), repetido aqui para o instalador não depender do SDK do Temporal.
 const (
 	FilaOrquestracao     = "chronos-orquestracao"
 	WorkflowStory        = "StoryWorkflow"
 	WorkflowSprint       = "SprintWorkflow"
 	WorkflowOnboarding   = "OnboardingProjetoWorkflow"
 	WorkflowPlanejamento = "PlanejamentoWorkflow"
+	WorkflowAnaliseIssue = "AnaliseIssueWorkflow"
+	WorkflowOperacao     = "OperacaoWorkflow"
+	IDOperacao           = "operacao"
 	SinalDecidir         = "decidir"
 	SinalRoteamento      = "alterarRoteamento"
 	ConsultaEstado       = "estado"
@@ -71,6 +74,12 @@ func (c Cliente) Sinalizar(ctx context.Context, id, sinal string, valor any) err
 		return err
 	}
 	_, _, err = c.fazer(ctx, http.MethodPost, c.url("/workflows/"+url.PathEscape(id)+"/signal/"+url.PathEscape(sinal)), map[string]any{"input": in})
+	return err
+}
+
+// Cancelar pede o cancelamento de uma execução em andamento.
+func (c Cliente) Cancelar(ctx context.Context, id string) error {
+	_, _, err := c.fazer(ctx, http.MethodPost, c.url("/workflows/"+url.PathEscape(id)+"/cancel"), map[string]any{})
 	return err
 }
 

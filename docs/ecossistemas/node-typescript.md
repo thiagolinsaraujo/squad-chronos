@@ -1,7 +1,7 @@
 ---
 id: node-typescript
 nome: Node.js com TypeScript (backend)
-versao_pacote: 1
+versao_pacote: 2
 responsavel: "[a definir]"
 linguagens: [typescript, javascript]
 marcadores: [package.json, tsconfig.json]
@@ -36,6 +36,9 @@ variantes:
     testar: yarn test
     testar_integracao: yarn test:integration
     seguranca: yarn npm audit --severity high
+grafo:
+  extensoes: [.ts, .js, .mts, .mjs]
+  importa: ['(?:from|import|require\()\s*["'']([^"'']+)["'']']
 ---
 
 # Node.js com TypeScript

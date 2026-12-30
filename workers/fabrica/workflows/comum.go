@@ -22,12 +22,14 @@ type Registro interface {
 	RegisterWorkflowWithOptions(w interface{}, options workflow.RegisterOptions)
 }
 
-// Registrar publica os workflows com os nomes do contrato (ADR 0006).
+// Registrar publica os workflows com os nomes do contrato (ADR 0006, ADR 0011).
 func Registrar(w Registro) {
 	w.RegisterWorkflowWithOptions(StoryWorkflow, workflow.RegisterOptions{Name: domain.WorkflowStory})
 	w.RegisterWorkflowWithOptions(SprintWorkflow, workflow.RegisterOptions{Name: domain.WorkflowSprint})
 	w.RegisterWorkflowWithOptions(OnboardingProjetoWorkflow, workflow.RegisterOptions{Name: domain.WorkflowOnboarding})
 	w.RegisterWorkflowWithOptions(PlanejamentoWorkflow, workflow.RegisterOptions{Name: domain.WorkflowPlanejamento})
+	w.RegisterWorkflowWithOptions(AnaliseIssueWorkflow, workflow.RegisterOptions{Name: domain.WorkflowAnaliseIssue})
+	w.RegisterWorkflowWithOptions(OperacaoWorkflow, workflow.RegisterOptions{Name: domain.WorkflowOperacao})
 }
 
 var (
@@ -43,6 +45,7 @@ var (
 var naoRepetir = []string{
 	domain.ErroEntradaInvalida, domain.ErroPerfilAusente, domain.ErroPerfilInvalido,
 	domain.ErroConflito, domain.ErroCLIAusente, domain.ErroRepositorio,
+	domain.ErroAmbienteAtaque, domain.ErroSemTelegram,
 }
 
 var (

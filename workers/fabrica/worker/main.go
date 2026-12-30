@@ -1,7 +1,7 @@
 // Comando chronos-worker: sobe os workers Temporal da fábrica (ADR 0002, ADR 0006).
 //
 // Um processo atende a fila de orquestração (só workflows) e uma fila `ia-<cli>` por CLI de IA
-// encontrada na máquina (só activities). Em produção, rode um processo por fila, em máquinas separadas.
+// encontrada na máquina (só activities). Com --ops, atende também a fila de operação (ADR 0011). Em produção, rode um processo por fila, em máquinas separadas.
 package main
 
 import (
@@ -10,11 +10,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,6 +89,28 @@ func servirMetricas(endereco string, reg *metricas.Registro) *http.Server {
 	return srv
 }
 
+// opsPadrao liga a fila de operação quando há credenciais do Telegram; CHRONOS_OPS decide se definida.
+func opsPadrao(dir string) bool {
+	if v, err := strconv.ParseBool(os.Getenv("CHRONOS_OPS")); err == nil {
+		return v
+	}
+	_, err := os.Stat(adapters.ArquivoOps(dir))
+	return err == nil
+}
+
+// maximoLog é o tamanho a partir do qual o log anterior vira .1 na partida do worker.
+const maximoLog = 10 << 20
+
+func abrirLog(caminho string) (*os.File, error) {
+	if err := os.MkdirAll(filepath.Dir(caminho), 0o755); err != nil {
+		return nil, err
+	}
+	if info, err := os.Stat(caminho); err == nil && info.Size() > maximoLog {
+		_ = os.Rename(caminho, caminho+".1")
+	}
+	return os.OpenFile(caminho, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+}
+
 func main() { os.Exit(rodar()) }
 
 func rodar() int {
@@ -108,6 +132,7 @@ func rodar() int {
 	paralelo := fs.Int("paralelo", 2, i18n.T("worker.flag.paralelo"))
 	pacotes := fs.String("pacotes", primeiro(os.Getenv("CHRONOS_PACOTES"), filepath.Join(dir, "ecossistemas")), i18n.T("worker.flag.pacotes"))
 	enderecoMet := fs.String("metricas", enderecoMetricas(), i18n.T("worker.flag.metricas"))
+	ops := fs.Bool("ops", opsPadrao(dir), i18n.T("worker.flag.ops"))
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		if err == flag.ErrHelp {
 			return 0
@@ -149,7 +174,7 @@ func rodar() int {
 			return 2
 		}
 	}
-	if len(lista) == 0 && !*orquestracao {
+	if len(lista) == 0 && !*orquestracao && !*ops {
 		fmt.Fprintln(os.Stderr, i18n.T("worker.nada"))
 		return 2
 	}
@@ -168,9 +193,20 @@ func rodar() int {
 		}
 	}
 
+	var saidaLog io.Writer = os.Stderr
+	if *ops {
+		// A análise de logs lê este arquivo. Sem ele, só os serviços do compose são analisados.
+		if f, err := abrirLog(activities.ArquivoLogWorker(dir)); err != nil {
+			fmt.Fprintln(os.Stderr, i18n.T("worker.log_indisponivel", err.Error()))
+		} else {
+			defer f.Close()
+			saidaLog = io.MultiWriter(os.Stderr, f)
+		}
+	}
+
 	c, err := client.Dial(client.Options{
 		HostPort: *endereco, Namespace: *namespace,
-		Logger:         log.NewStructuredLogger(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))),
+		Logger:         log.NewStructuredLogger(slog.New(slog.NewTextHandler(saidaLog, &slog.HandlerOptions{Level: slog.LevelInfo}))),
 		MetricsHandler: handlerMetricas,
 	})
 	if err != nil {
@@ -193,6 +229,12 @@ func rodar() int {
 		(&activities.Atividades{CLI: cli, Git: adapters.Git{Home: dir}, DirPacotes: *pacotes}).Registrar(w)
 		workers = append(workers, w)
 		fmt.Println(i18n.T("worker.fila_ia", f, cli))
+	}
+	if *ops {
+		w := worker.New(c, domain.FilaOps, worker.Options{DisableWorkflowWorker: true, MaxConcurrentActivityExecutionSize: 2})
+		(&activities.Operacao{Home: dir, Pendencias: adapters.Visibilidade{Cliente: c}}).Registrar(w)
+		workers = append(workers, w)
+		fmt.Println(i18n.T("worker.fila_ops", domain.FilaOps))
 	}
 	if len(lista) > 0 {
 		fmt.Fprintln(os.Stderr, i18n.T("worker.aviso_autonomia", filepath.Join(dir, "worktrees")))

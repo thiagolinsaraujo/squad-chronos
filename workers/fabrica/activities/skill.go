@@ -26,6 +26,9 @@ import (
 // nome derivado do workflow e da activity, e uma tentativa que encontra o arquivo já gravado
 // devolve o resultado sem rodar a CLI de novo; e o bmad-build-auto retoma do status do spec.
 func (a *Atividades) ExecutarSkill(ctx context.Context, in domain.EntradaSkill) (domain.ResultadoSkill, error) {
+	if in.SoLeitura {
+		return a.executarSoLeitura(ctx, in)
+	}
 	if in.Worktree == "" || in.Prompt == "" {
 		return domain.ResultadoSkill{}, definitivo(domain.ErroEntradaInvalida, errors.New("worktree e prompt são obrigatórios"))
 	}
@@ -88,6 +91,54 @@ func (a *Atividades) ExecutarSkill(ctx context.Context, in domain.EntradaSkill) 
 	r.DuracaoSegundos = int(saida.Duracao.Seconds())
 	r.FimDaSaida = domain.Cauda(saida.Saida, 3000)
 	r.Consumo, r.Turnos = consumo, turnos
+	return r, nil
+}
+
+// limiteSoLeitura guarda a saída inteira da CLI: nela está o resultado, e não em um arquivo.
+const limiteSoLeitura = 2 << 20
+
+// executarSoLeitura roda a CLI sem escrita, comandos ou rede, e lê o resultado do texto final dela.
+// Repetir é seguro: a execução não altera nada.
+func (a *Atividades) executarSoLeitura(ctx context.Context, in domain.EntradaSkill) (domain.ResultadoSkill, error) {
+	if in.Prompt == "" {
+		return domain.ResultadoSkill{}, definitivo(domain.ErroEntradaInvalida, errors.New("prompt é obrigatório"))
+	}
+	dir := in.Worktree
+	if dir == "" {
+		tmp, err := os.MkdirTemp("", "chronos-leitura-")
+		if err != nil {
+			return domain.ResultadoSkill{}, err
+		}
+		defer os.RemoveAll(tmp)
+		dir = tmp
+	} else if !existe(dir) {
+		return domain.ResultadoSkill{}, definitivo(domain.ErroEntradaInvalida, errors.New("worktree não existe nesta máquina: "+dir))
+	}
+	nome, args, stdin, err := adapters.ComandoSoLeitura(a.CLI, in.Prompt)
+	if err != nil {
+		return domain.ResultadoSkill{}, definitivo(domain.ErroCLIAusente, err)
+	}
+	if !adapters.Existe(nome) {
+		return domain.ResultadoSkill{}, definitivo(domain.ErroCLIAusente, fmt.Errorf("a CLI %s não está instalada neste worker", nome))
+	}
+	saida, err := adapters.Rodar(ctx, adapters.Execucao{
+		Dir: dir, Nome: nome, Args: args, Stdin: stdin, LimiteSaida: limiteSoLeitura,
+		Pulso: func(d time.Duration) { pulso(ctx, int(d.Seconds())) },
+	})
+	if err != nil {
+		return domain.ResultadoSkill{}, err
+	}
+	if saida.Codigo != 0 {
+		return domain.ResultadoSkill{}, temporal.NewApplicationError(
+			fmt.Sprintf("%s terminou com código %d: %s", nome, saida.Codigo, domain.Cauda(saida.Saida, 1500)), "FalhaDaCLI")
+	}
+	r, err := domain.LerResultado([]byte(adapters.TextoFinal(a.CLI, saida.Saida)))
+	if err != nil {
+		r = domain.ResultadoSkill{Status: domain.StatusBloqueado, Motivo: "a resposta da CLI não traz o JSON pedido: " + err.Error()}
+	}
+	r.Origem, r.CLI = "saida", a.CLI
+	r.DuracaoSegundos = int(saida.Duracao.Seconds())
+	r.Consumo, r.Turnos = adapters.LerConsumo(a.CLI, saida.Saida)
 	return r, nil
 }
 
