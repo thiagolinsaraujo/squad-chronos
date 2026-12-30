@@ -11,7 +11,7 @@ O binário `chronos-worker` (`workers/fabrica/`, Go, ADR 0002) atende:
 | `chronos-orquestracao` | Só workflows | Nada: sem credenciais e sem toolchains |
 | `ia-claude`, `ia-codex`, `ia-gemini` | Só activities | A CLI da fila, Git e as toolchains dos gates |
 | `ia-<cli>-<ambiente>` (ex.: `ia-claude-macos`) | Só activities | O mesmo, em uma máquina com o ambiente |
-| `chronos-ops` | Só activities | Docker da instalação local e `ops.env`; nenhuma CLI de IA |
+| `chronos-ops` | Só activities | Docker da instalação local; nenhuma CLI de IA |
 
 Em uma máquina de desenvolvimento, um processo atende tudo. Em produção, um processo por fila. A fila com ambiente confirma a proposta do ADR 0004: o pacote de ecossistema declara `ambiente_worker` no frontmatter, o perfil leva isso ao workflow, e o workflow só acrescenta o sufixo à fila. Nenhum workflow olha linguagem.
 
@@ -24,7 +24,7 @@ Em uma máquina de desenvolvimento, um processo atende tudo. Em produção, um p
 | `SprintWorkflow` | `sprint-<projeto>` | Seleciona a próxima story e a executa como filho; checkpoints, escalonamento e triagem do adiado |
 | `StoryWorkflow` | `story-<projeto>-<story>` | Implementação → gates → revisão → ataque → integração |
 | `AnaliseIssueWorkflow` | `issue-<projeto>-<n>` | Estima uma issue do GitHub e comenta nela depois da aprovação |
-| `OperacaoWorkflow` | `operacao` | Avisos no Telegram, backup e análise de logs, até ser cancelado |
+| `OperacaoWorkflow` | `operacao` | Backup e análise de logs, até ser cancelado |
 
 O `SprintWorkflow` executa uma story por vez, na ordem do planejamento, porque cada story parte do que a anterior entregou. Ele usa continue-as-new quando o servidor sugere.
 
@@ -54,11 +54,9 @@ O `SprintWorkflow` executa uma story por vez, na ordem do planejamento, porque c
 | `VarrerAlvos` | Roda o comando `ataque` e lê o SARIF | Repetível no ambiente efêmero |
 | `DispararRequisicoes` | Executa as requisições do agente nos alvos | Repetível no ambiente efêmero |
 | `DerrubarAmbiente` | Roda `derrubar` | Depende do `derrubar` do produto |
-| `NotificarPendencias` | Avisa no Telegram cada pausa nova | Pelo menos uma vez: uma queda no meio pode repetir o aviso |
-| `Avisar` | Envia uma mensagem do catálogo ao Telegram | Pelo menos uma vez |
 | `FazerBackup` | `pg_dumpall` do banco local, comprimido e conferido | Cada chamada gera um arquivo |
 | `ColetarLogs` | Agrupa erros e avisos, com segredos mascarados | Leitura |
-| `RegistrarDiagnostico` | Grava o relatório e avisa se houver erros | Um arquivo por dia |
+| `RegistrarDiagnostico` | Grava o relatório | Um arquivo por dia |
 
 `DetectarEcossistema` e `ExecutarVerificacoes` confirmam os nomes propostos no ADR 0004.
 
@@ -104,7 +102,7 @@ Prompt com texto de terceiros (issue, resposta de alvo, log) usa `soLeitura` em 
 
 ## Operação
 
-`OperacaoWorkflow` acorda a cada intervalo (padrão 1 min), lista as execuções em `aguardando-humano` e avisa no Telegram as que ainda não avisou. A cada 24 h faz o backup e analisa os logs. A IA que diagnostica recebe só o resumo mascarado, e a falta dela não impede o relatório. Uso e restauração: [`workers/fabrica/README.md`](../../workers/fabrica/README.md#operação).
+`OperacaoWorkflow` faz o backup e analisa os logs a cada 24 h e dorme entre uma rodada e outra. O resultado da última rodada, com a falha se houver, sai em `operacao` na query `estado`, e o painel o mostra na aba Saúde. As pendências o painel lê direto das execuções em `aguardando-humano`. A IA que diagnostica recebe só o resumo mascarado, e a falta dela não impede o relatório. Uso e restauração: [`workers/fabrica/README.md`](../../workers/fabrica/README.md#operação).
 
 ## Resultado de um skill
 

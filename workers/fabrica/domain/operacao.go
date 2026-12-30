@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// --- OperacaoWorkflow (ADR 0011): vigia das pendências, backup e análise de logs ---
+// --- OperacaoWorkflow (ADR 0011): backup e análise de logs ---
 
 // IDWorkflowOperacao é único por namespace: uma operação por fábrica.
 const IDWorkflowOperacao = "operacao"
@@ -18,29 +18,30 @@ const SkillDiagnostico = "chronos-diagnostico-logs"
 
 // EntradaOperacao é a entrada do OperacaoWorkflow. Zero usa o padrão; negativo desliga o backup ou os logs.
 type EntradaOperacao struct {
-	IntervaloMinutos int `json:"intervaloMinutos,omitempty"` // padrão 1
-	BackupHoras      int `json:"backupHoras,omitempty"`      // padrão 24
-	LogsHoras        int `json:"logsHoras,omitempty"`        // padrão 24
-	ManterBackups    int `json:"manterBackups,omitempty"`    // padrão 7
+	BackupHoras   int `json:"backupHoras,omitempty"`   // padrão 24
+	LogsHoras     int `json:"logsHoras,omitempty"`     // padrão 24
+	ManterBackups int `json:"manterBackups,omitempty"` // padrão 7
 	// FilaAnalise é a fila da CLI que diagnostica os logs (padrão ia-claude).
 	FilaAnalise string `json:"filaAnalise,omitempty"`
 	// Progresso é o estado carregado por continue-as-new.
 	Progresso ProgressoOperacao `json:"progresso,omitempty"`
 }
 
-// ProgressoOperacao é o que a operação precisa lembrar.
+// ProgressoOperacao é o resultado da última rodada de cada tarefa. Sai na query `estado`, e o painel o mostra.
 type ProgressoOperacao struct {
-	Notificadas   []string  `json:"notificadas,omitempty"`
-	UltimoBackup  time.Time `json:"ultimoBackup,omitempty"`
-	UltimosLogs   time.Time `json:"ultimosLogs,omitempty"`
-	TelegramFalha string    `json:"telegramFalha,omitempty"`
+	// UltimoBackup e UltimosLogs são o início da última tentativa, com ou sem sucesso.
+	UltimoBackup  time.Time `json:"ultimoBackup"`
+	ArquivoBackup string    `json:"arquivoBackup,omitempty"` // último backup que deu certo
+	FalhaBackup   string    `json:"falhaBackup,omitempty"`
+	UltimosLogs   time.Time `json:"ultimosLogs"`
+	Relatorio     string    `json:"relatorio,omitempty"`
+	Erros         int       `json:"erros"`
+	Avisos        int       `json:"avisos"`
+	FalhaLogs     string    `json:"falhaLogs,omitempty"`
 }
 
 // Completar aplica os padrões.
 func (e EntradaOperacao) Completar() EntradaOperacao {
-	if e.IntervaloMinutos <= 0 {
-		e.IntervaloMinutos = 1
-	}
 	if e.BackupHoras == 0 {
 		e.BackupHoras = 24
 	}
@@ -54,39 +55,6 @@ func (e EntradaOperacao) Completar() EntradaOperacao {
 		e.FilaAnalise = FilaClaude
 	}
 	return e
-}
-
-// EntradaNotificar é a entrada de NotificarPendencias.
-type EntradaNotificar struct {
-	Notificadas []string `json:"notificadas,omitempty"`
-}
-
-// SaidaNotificar traz as pendências ainda abertas que já foram avisadas: substitui a lista anterior.
-type SaidaNotificar struct {
-	Notificadas []string `json:"notificadas,omitempty"`
-	Enviadas    int      `json:"enviadas"`
-	// Falha é o motivo de não ter avisado alguma pendência; ela é tentada de novo na próxima volta.
-	Falha string `json:"falha,omitempty"`
-}
-
-// PendenciaAberta é uma execução parada à espera de uma pessoa. Não leva o detalhe da pendência:
-// ele pode ter código ou saída de comando, e o aviso sai para um serviço externo.
-type PendenciaAberta struct {
-	WorkflowID string
-	RunID      string
-	Projeto    string
-	Story      string
-	Motivo     string
-	Opcoes     []string
-	Desde      string
-}
-
-// Chave identifica esta pausa: a mesma execução pode pausar várias vezes.
-func (p PendenciaAberta) Chave() string { return p.WorkflowID + "|" + p.RunID + "|" + p.Desde }
-
-// EntradaAviso é a entrada de Avisar: só o código da mensagem, porque o detalhe pode ter conteúdo sensível.
-type EntradaAviso struct {
-	Codigo string `json:"codigo"`
 }
 
 // EntradaBackup é a entrada de FazerBackup.

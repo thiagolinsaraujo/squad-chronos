@@ -228,10 +228,9 @@ func fabricaIniciar(ctx context.Context, cliente painel.Cliente, cfg *config.Con
 	return 0
 }
 
-// fabricaOperar liga ou para o OperacaoWorkflow: avisos no Telegram, backup e análise de logs (ADR 0011).
+// fabricaOperar liga ou para o OperacaoWorkflow: backup e análise de logs (ADR 0011).
 func fabricaOperar(ctx context.Context, cliente painel.Cliente, args []string) int {
 	fs := novoFlagSet("fabrica operar", "["+i18n.T("ajuda.opcoes")+"]")
-	intervalo := fs.Int("intervalo", 1, i18n.T("fabrica.flag.intervalo"))
 	backup := fs.Int("backup", 24, i18n.T("fabrica.flag.backup"))
 	logs := fs.Int("logs", 24, i18n.T("fabrica.flag.logs"))
 	manter := fs.Int("manter", 7, i18n.T("fabrica.flag.manter"))
@@ -240,7 +239,7 @@ func fabricaOperar(ctx context.Context, cliente painel.Cliente, args []string) i
 	if ok, cod := parse(fs, args); !ok {
 		return cod
 	}
-	if fs.NArg() > 0 || *intervalo < 1 || *backup < 0 || *logs < 0 || *manter < 1 {
+	if fs.NArg() > 0 || *backup < 0 || *logs < 0 || *manter < 1 {
 		fs.Usage()
 		return 2
 	}
@@ -252,6 +251,10 @@ func fabricaOperar(ctx context.Context, cliente painel.Cliente, args []string) i
 		ok(i18n.T("fabrica.operacao_parada"))
 		return 0
 	}
+	if *backup == 0 && *logs == 0 {
+		falha(i18n.T("fabrica.operar_nada"))
+		return 2
+	}
 	// Na linha de comando, zero desliga; no contrato do workflow, zero é o padrão e negativo desliga.
 	desligavel := func(n int) int {
 		if n == 0 {
@@ -260,7 +263,7 @@ func fabricaOperar(ctx context.Context, cliente painel.Cliente, args []string) i
 		return n
 	}
 	entrada := map[string]any{
-		"intervaloMinutos": *intervalo, "backupHoras": desligavel(*backup), "logsHoras": desligavel(*logs),
+		"backupHoras": desligavel(*backup), "logsHoras": desligavel(*logs),
 		"manterBackups": *manter, "filaAnalise": *analise,
 	}
 	if _, err := cliente.IniciarWorkflow(ctx, painel.IDOperacao, painel.WorkflowOperacao, entrada, map[string]string{}); err != nil {
@@ -439,7 +442,7 @@ func fabricaRotear(ctx context.Context, cliente painel.Cliente, args []string) i
 }
 
 func fabricaPendentes(ctx context.Context, cliente painel.Cliente) int {
-	es, err := cliente.Listar(ctx, `Etapa = "aguardando-humano" AND ExecutionStatus = "Running"`, 200)
+	es, err := cliente.Listar(ctx, painel.ConsultaPendentes, 200)
 	if err != nil {
 		falha(err.Error())
 		return 1

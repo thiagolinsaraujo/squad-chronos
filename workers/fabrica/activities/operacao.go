@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,97 +21,20 @@ import (
 	"squad-chronos/workers/fabrica/domain"
 )
 
-// LeitorPendencias lista o que espera uma pessoa (adapters.Visibilidade em produção).
-type LeitorPendencias interface {
-	Pendencias(ctx context.Context) ([]domain.PendenciaAberta, error)
-}
-
-// Operacao atende a fila chronos-ops: Telegram, backup e logs do ambiente local. Não roda IA.
+// Operacao atende a fila chronos-ops: backup e logs do ambiente local. Não roda IA.
 type Operacao struct {
-	Home       string // CHRONOS_HOME da instalação
-	Pendencias LeitorPendencias
-	// BaseTelegram troca o endereço da API nos testes.
-	BaseTelegram string
+	Home string // CHRONOS_HOME da instalação
 }
 
 // Registrar publica as activities da operação com os nomes do contrato (ADR 0011).
 func (o *Operacao) Registrar(w Registro) {
 	for nome, fn := range map[string]any{
-		domain.AtividadeNotificarPendencias:  o.NotificarPendencias,
 		domain.AtividadeFazerBackup:          o.FazerBackup,
 		domain.AtividadeColetarLogs:          o.ColetarLogs,
 		domain.AtividadeRegistrarDiagnostico: o.RegistrarDiagnostico,
-		domain.AtividadeAvisar:               o.Avisar,
 	} {
 		w.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: nome})
 	}
-}
-
-func (o *Operacao) telegram() (adapters.Telegram, error) {
-	t, err := adapters.LerTelegram(o.Home)
-	if errors.Is(err, adapters.ErroSemTelegram) {
-		return t, definitivo(domain.ErroSemTelegram, err)
-	}
-	t.Base = o.BaseTelegram
-	return t, err
-}
-
-// NotificarPendencias avisa uma vez cada pausa nova. A entrega é "pelo menos uma vez": se o worker cair
-// entre o envio e a resposta, o aviso se repete.
-func (o *Operacao) NotificarPendencias(ctx context.Context, in domain.EntradaNotificar) (domain.SaidaNotificar, error) {
-	t, err := o.telegram()
-	if err != nil {
-		return domain.SaidaNotificar{}, err
-	}
-	ps, err := o.Pendencias.Pendencias(ctx)
-	if err != nil {
-		return domain.SaidaNotificar{}, err
-	}
-	var out domain.SaidaNotificar
-	for _, p := range ps {
-		if slices.Contains(in.Notificadas, p.Chave()) {
-			out.Notificadas = append(out.Notificadas, p.Chave())
-			continue
-		}
-		if p.Desde == "" { // a query falhou agora: se esta execução já foi avisada, não repete
-			if i := slices.IndexFunc(in.Notificadas, func(c string) bool { return strings.HasPrefix(c, p.Chave()) }); i >= 0 {
-				out.Notificadas = append(out.Notificadas, in.Notificadas[i])
-				continue
-			}
-		}
-		if err := t.Enviar(ctx, textoPendencia(p)); err != nil {
-			out.Falha = err.Error()
-			continue
-		}
-		out.Enviadas++
-		out.Notificadas = append(out.Notificadas, p.Chave())
-	}
-	return out, nil
-}
-
-// Avisar manda ao Telegram a mensagem de um código do catálogo.
-func (o *Operacao) Avisar(ctx context.Context, in domain.EntradaAviso) error {
-	t, err := o.telegram()
-	if err != nil {
-		return err
-	}
-	return t.Enviar(ctx, i18n.T("fabrica.ops.aviso", i18n.T(in.Codigo))+"\nchronos fabrica estado "+domain.IDWorkflowOperacao)
-}
-
-func textoPendencia(p domain.PendenciaAberta) string {
-	motivo := i18n.T("fabrica.ops.sem_motivo")
-	if p.Motivo != "" {
-		motivo = i18n.T(p.Motivo)
-	}
-	linhas := []string{i18n.T("fabrica.ops.pendencia"), i18n.T("fabrica.ops.pendencia_projeto", p.Projeto)}
-	if p.Story != "" {
-		linhas = append(linhas, i18n.T("fabrica.ops.pendencia_story", p.Story))
-	}
-	linhas = append(linhas, motivo, "", "chronos fabrica estado "+p.WorkflowID)
-	if len(p.Opcoes) > 0 {
-		linhas = append(linhas, "chronos fabrica decidir "+p.WorkflowID+" "+strings.Join(p.Opcoes, "|"))
-	}
-	return strings.Join(linhas, "\n")
 }
 
 // compose monta a chamada do docker compose da instalação, como o `chronos up`.
@@ -285,9 +207,8 @@ func (p *porLinha) fim() {
 	}
 }
 
-// RegistrarDiagnostico grava o relatório em CHRONOS_HOME/logs e, havendo erros, avisa no Telegram.
-// O aviso leva só contagens e o caminho: o conteúdo dos logs não sai da máquina por aqui.
-func (o *Operacao) RegistrarDiagnostico(ctx context.Context, in domain.EntradaDiagnostico) (domain.SaidaArquivo, error) {
+// RegistrarDiagnostico grava o relatório em CHRONOS_HOME/logs. O painel mostra a contagem e o caminho.
+func (o *Operacao) RegistrarDiagnostico(_ context.Context, in domain.EntradaDiagnostico) (domain.SaidaArquivo, error) {
 	r := in.Resumo
 	var b strings.Builder
 	b.WriteString("# " + i18n.T("fabrica.ops.relatorio") + "\n\n" + i18n.T("fabrica.ops.contagem", r.Erros, r.Avisos, r.Linhas) + "\n")
@@ -307,15 +228,5 @@ func (o *Operacao) RegistrarDiagnostico(ctx context.Context, in domain.EntradaDi
 	if err := os.WriteFile(destino, []byte(b.String()), 0o600); err != nil {
 		return domain.SaidaArquivo{}, err
 	}
-	out := domain.SaidaArquivo{Alterado: true, Arquivo: destino}
-	if r.Erros == 0 {
-		return out, nil
-	}
-	// Sem Telegram, o relatório em disco já é o resultado.
-	if t, err := o.telegram(); err == nil {
-		if err := t.Enviar(ctx, i18n.T("fabrica.ops.aviso_logs", r.Erros, r.Avisos, destino)); err != nil {
-			return out, err
-		}
-	}
-	return out, nil
+	return domain.SaidaArquivo{Alterado: true, Arquivo: destino}, nil
 }

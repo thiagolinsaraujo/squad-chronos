@@ -1,7 +1,7 @@
 package workflows
 
 import (
-	"strconv"
+	"math"
 	"time"
 
 	"go.temporal.io/sdk/temporal"
@@ -22,28 +22,32 @@ var opOps = workflow.ActivityOptions{
 	},
 }
 
-// OperacaoWorkflow cuida da instalação local: avisa no Telegram quem precisa decidir, faz backup e analisa os logs.
-// Roda até ser cancelado e nunca decide nada pelas pessoas. Não publica o search attribute Etapa, porque não é
-// uma entrega e ficaria para sempre no quadro (ADR 0011); a etapa aparece só na query `estado`.
+// OperacaoWorkflow cuida da instalação local: faz backup e analisa os logs, até ser cancelado. O painel mostra o
+// resultado, lido da query `estado`. Não publica o search attribute Etapa, porque não é uma entrega e ficaria para
+// sempre no quadro (ADR 0011).
 func OperacaoWorkflow(ctx workflow.Context, in domain.EntradaOperacao) error {
 	in = in.Completar()
-	x := &execucao{ctx: ctx, estado: domain.Estado{Etapa: domain.EtapaOperacao}}
+	if in.BackupHoras < 0 && in.LogsHoras < 0 {
+		return entradaInvalida("backup e logs desligados: não há o que operar")
+	}
+	p := &in.Progresso
+	x := &execucao{ctx: ctx, estado: domain.Estado{Etapa: domain.EtapaOperacao, Operacao: p}}
 	if err := workflow.SetQueryHandler(ctx, domain.ConsultaEstado, func() (domain.Estado, error) { return x.estado, nil }); err != nil {
 		return err
 	}
 	for {
-		x.notificar(&in.Progresso)
+		// A data é marcada antes do resultado: uma falha espera o próximo período, e o painel a mostra até lá.
+		if agora := workflow.Now(ctx); vencida(p.UltimoBackup, in.BackupHoras, agora) <= 0 {
+			p.UltimoBackup = agora
+			x.backup(p, in.ManterBackups)
+		}
+		if agora := workflow.Now(ctx); vencida(p.UltimosLogs, in.LogsHoras, agora) <= 0 {
+			p.UltimosLogs = agora
+			x.analisarLogs(p, in)
+		}
 		agora := workflow.Now(ctx)
-		// A data é marcada antes do resultado: uma falha espera o próximo período em vez de repetir a cada minuto.
-		if in.BackupHoras > 0 && agora.Sub(in.Progresso.UltimoBackup) >= time.Duration(in.BackupHoras)*time.Hour {
-			in.Progresso.UltimoBackup = agora
-			x.backup(in.ManterBackups)
-		}
-		if in.LogsHoras > 0 && agora.Sub(in.Progresso.UltimosLogs) >= time.Duration(in.LogsHoras)*time.Hour {
-			in.Progresso.UltimosLogs = agora
-			x.analisarLogs(in)
-		}
-		if err := workflow.Sleep(ctx, time.Duration(in.IntervaloMinutos)*time.Minute); err != nil {
+		espera := max(time.Second, min(vencida(p.UltimoBackup, in.BackupHoras, agora), vencida(p.UltimosLogs, in.LogsHoras, agora)))
+		if err := workflow.Sleep(ctx, espera); err != nil {
 			return err // cancelado
 		}
 		if workflow.GetInfo(ctx).GetContinueAsNewSuggested() {
@@ -52,53 +56,38 @@ func OperacaoWorkflow(ctx workflow.Context, in domain.EntradaOperacao) error {
 	}
 }
 
+// vencida devolve quanto falta para a próxima rodada; zero ou negativo é agora. Período negativo está desligado.
+func vencida(ultima time.Time, horas int, agora time.Time) time.Duration {
+	if horas < 0 {
+		return math.MaxInt64
+	}
+	if ultima.IsZero() {
+		return 0
+	}
+	return ultima.Add(time.Duration(horas) * time.Hour).Sub(agora)
+}
+
 func (x *execucao) ops(nome string, entrada, saida any) error {
 	return workflow.ExecuteActivity(workflow.WithActivityOptions(x.ctx, opOps), nome, entrada).Get(x.ctx, saida)
 }
 
-func (x *execucao) notificar(p *domain.ProgressoOperacao) {
-	var out domain.SaidaNotificar
-	err := x.ops(domain.AtividadeNotificarPendencias, domain.EntradaNotificar{Notificadas: p.Notificadas}, &out)
-	if err != nil {
-		if temporal.IsCanceledError(err) {
-			return
-		}
-		out.Falha = err.Error()
-	} else {
-		p.Notificadas = out.Notificadas
-	}
-	if out.Enviadas > 0 {
-		x.evento(domain.EventoNotificadas, strconv.Itoa(out.Enviadas))
-	}
-	// Só a mudança entra no histórico resumido: a mesma falha se repetiria a cada volta.
-	if out.Falha != "" && out.Falha != p.TelegramFalha {
-		x.evento(domain.EventoNotificacaoFalhou, out.Falha)
-	}
-	p.TelegramFalha = out.Falha
-}
-
-func (x *execucao) backup(manter int) {
+func (x *execucao) backup(p *domain.ProgressoOperacao, manter int) {
 	var out domain.SaidaBackup
 	if err := x.ops(domain.AtividadeFazerBackup, domain.EntradaBackup{Manter: manter}, &out); err != nil {
 		if !temporal.IsCanceledError(err) {
 			x.evento(domain.EventoBackupFalhou, err.Error())
-			x.avisar(domain.EventoBackupFalhou)
+			p.FalhaBackup = err.Error()
 		}
 		return
 	}
+	p.ArquivoBackup, p.FalhaBackup = out.Arquivo, ""
 	x.evento(domain.EventoBackupFeito, out.Arquivo)
 }
 
-// avisar manda ao Telegram um código de mensagem, sem o detalhe. Melhor esforço.
-func (x *execucao) avisar(codigo string) {
-	if err := x.ops(domain.AtividadeAvisar, domain.EntradaAviso{Codigo: codigo}, nil); err != nil && !temporal.IsCanceledError(err) {
-		x.evento(domain.EventoNotificacaoFalhou, err.Error())
-	}
-}
-
-func (x *execucao) analisarLogs(in domain.EntradaOperacao) {
+func (x *execucao) analisarLogs(p *domain.ProgressoOperacao, in domain.EntradaOperacao) {
 	falhou := func(err error) {
 		if !temporal.IsCanceledError(err) {
+			p.FalhaLogs = err.Error()
 			x.evento(domain.EventoLogsFalharam, err.Error())
 		}
 	}
@@ -107,6 +96,7 @@ func (x *execucao) analisarLogs(in domain.EntradaOperacao) {
 		falhou(err)
 		return
 	}
+	p.Erros, p.Avisos, p.FalhaLogs = r.Erros, r.Avisos, ""
 	diagnostico := ""
 	if len(r.Grupos) > 0 {
 		// A contagem já é útil sem a IA. O prazo total evita que uma fila sem worker trave a operação.
@@ -128,5 +118,6 @@ func (x *execucao) analisarLogs(in domain.EntradaOperacao) {
 		falhou(err)
 		return
 	}
+	p.Relatorio = out.Arquivo
 	x.evento(domain.EventoLogsAnalisados, out.Arquivo)
 }

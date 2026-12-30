@@ -24,10 +24,10 @@ Quatro capacidades faltavam à fábrica: estimar issues, dar à IA o mapa de dep
 ## Decisão
 
 1. **Workflows novos:** `AnaliseIssueWorkflow` (`issue-<projeto>-<n>`) e `OperacaoWorkflow` (`operacao`, um por namespace).
-2. **Fila nova:** `chronos-ops`, com Docker e Telegram e sem CLI de IA.
+2. **Fila nova:** `chronos-ops`, com Docker e sem CLI de IA.
 3. **Activities novas**
    - nas filas de IA: `GerarGrafo`, `LerIssue`, `RedigirAnaliseIssue`, `ComentarIssue`, `PrepararAtaque`, `VarrerAlvos`, `DispararRequisicoes` e `DerrubarAmbiente`;
-   - em `chronos-ops`: `NotificarPendencias`, `Avisar`, `FazerBackup`, `ColetarLogs` e `RegistrarDiagnostico`.
+   - em `chronos-ops`: `FazerBackup`, `ColetarLogs` e `RegistrarDiagnostico`.
 4. **`ExecutarSkill` ganha `soLeitura`:** sem escrita, para prompts com conteúdo de terceiros. Só Claude e Codex; o Gemini é recusado.
 5. **Gate `ataque`:** roda entre a revisão e a integração, na CLI da revisão, quando a story altera uma superfície do bloco `ataque` do perfil. Perfil, pacotes e comandos vêm do commit base. Alvos só em loopback.
    - Achado do agente só bloqueia depois que a fábrica o reproduz. Achado da varredura bloqueia direto. Sem reprodução, vira trabalho adiado.
@@ -35,7 +35,8 @@ Quatro capacidades faltavam à fábrica: estimar issues, dar à IA o mapa de dep
    - Ataque que não termina pausa, sem gastar correção.
 6. **`StoryWorkflow` muda** sob `GetVersion("contexto-grafo")` e `GetVersion("gate-ataque")`.
 7. **`OperacaoWorkflow` não publica `Etapa`.** É a exceção à regra dos search attributes: não é uma entrega e ficaria para sempre no quadro. A etapa `operacao` existe só na query `estado`.
-8. **O Telegram só avisa.** Não decide (falha F4) nem recebe o detalhe da pendência ou o conteúdo de logs. As credenciais ficam em `CHRONOS_HOME/ops.env`, fora do ambiente que as CLIs de IA herdam (F6).
+8. **O painel mostra o que espera uma pessoa e o resultado da operação**, lidos da query `estado`. Ele não decide: a decisão continua na CLI (falha F4), e o painel só atende em endereço local.
+   - Mudança de 2026-12-30: a primeira versão avisava no Telegram, com as activities `NotificarPendencias` e `Avisar`. O responsável pelo projeto as retirou antes do primeiro uso, e os nomes não devem ser reaproveitados.
 
 ## Consequências
 

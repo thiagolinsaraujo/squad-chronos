@@ -20,7 +20,7 @@ O worker lê endereço e namespace de `~/.chronos/config.json` (gravado pelo `ch
 | `--orquestracao` | | `true`: atende também a fila de workflows |
 | `--paralelo` | | 2 activities simultâneas por fila |
 | `--pacotes` | `CHRONOS_PACOTES` | `~/.chronos/ecossistemas` |
-| `--ops` | `CHRONOS_OPS` | Ligado se existir `~/.chronos/ops.env`: atende a fila `chronos-ops` e grava o log em `~/.chronos/logs/chronos-worker.log` |
+| `--ops` | `CHRONOS_OPS` | Ligado se houver instalação local (`~/.chronos/infra/temporal`): atende a fila `chronos-ops` e grava o log em `~/.chronos/logs/chronos-worker.log` |
 | `--metricas` | `CHRONOS_METRICAS` | `127.0.0.1:8236`; vazio desliga o endpoint `/metrics` |
 
 **Atenção:** as CLIs de IA rodam com aprovação automática dentro dos worktrees (`~/.chronos/worktrees`), porque o `bmad-build-auto` precisa executar scripts e testes sem perguntar. Em produção, rode o worker em container ou VM (`infra/workers/`). `CHRONOS_ARGS_CLAUDE`, `CHRONOS_ARGS_CODEX` e `CHRONOS_ARGS_GEMINI` substituem as opções padrão de cada CLI.
@@ -56,18 +56,11 @@ O produto precisa ter o BMAD instalado (`_bmad/`). O painel (`chronos painel --a
 
 ## Operação
 
-Avisa no Telegram quando uma execução espera decisão, faz backup do Temporal local e analisa os logs (ADR 0011).
+Faz backup do Temporal local e analisa os logs, a cada 24 h (ADR 0011). Com o worker no ar, rode `chronos fabrica operar`. `--parar` encerra, e `--backup 0` ou `--logs 0` desligam uma parte.
 
-1. Crie um bot com o @BotFather e grave `~/.chronos/ops.env`, com permissão `600`:
+O painel mostra o resultado na aba **Saúde**. O que espera decisão aparece no topo da aba **Quadro**, com motivo, detalhe e o comando para decidir; o título da página leva a contagem. A decisão continua na CLI.
 
-   ```sh
-   TELEGRAM_BOT_TOKEN=...
-   TELEGRAM_CHAT_ID=...
-   ```
-
-2. Reinicie o worker (`--ops` liga sozinho com esse arquivo) e rode `chronos fabrica operar`. `--parar` encerra, e `--backup 0` ou `--logs 0` desligam uma parte.
-
-Sem Telegram, backup e logs funcionam com `chronos-worker --ops`. O aviso leva projeto, story, motivo e os comandos para decidir, nunca o detalhe da pendência. A decisão continua na CLI.
+Uma operação iniciada antes de 2026-12-30 (a versão com Telegram) não continua no worker atual. Rode `chronos fabrica operar --parar` com o worker antigo no ar, troque o worker e rode `chronos fabrica operar`.
 
 - **Backups:** `~/.chronos/backups/chronos-<data>.sql.gz`, os 7 mais novos. Contêm o histórico dos workflows, inclusive prompts. O `.env` não entra: guarde-o à parte.
 - **Relatórios de log:** `~/.chronos/logs/analise-<data>.md`.
@@ -95,7 +88,7 @@ Signals `decidir` e `alterarRoteamento`; query `estado`. Os nomes ficam em `doma
 | `domain/` | Contrato, roteamento, prompts, leitura de resultados e plano de gates. Sem I/O: é o que os workflows podem chamar |
 | `workflows/` | Os seis workflows; só APIs do SDK |
 | `activities/` | Efeitos colaterais: worktree, skill, gates, perfil e arquivos de sprint |
-| `adapters/` | Processos, CLIs de IA, Git, `gh`, Telegram, alvos de ataque e visibilidade do Temporal |
+| `adapters/` | Processos, CLIs de IA, Git, `gh` e alvos de ataque |
 | `metricas/` | Registro de métricas e endpoint `/metrics` (formato texto do Prometheus) |
 | `worker/` | `main` do binário |
 | `tests/` | Workflows com o ambiente de teste do SDK, replay e integração |
@@ -129,7 +122,7 @@ Remova caminhos e nomes da máquina do arquivo antes de versionar.
   - O teto vale por execução do workflow: iniciar de novo uma story devolvida começa do zero.
   - O comentário de `retomar` na pausa antes da revisão chega à próxima correção, não à revisão.
   - Implante o worker antes do CLI: um worker antigo ignora `orcamentoUsd` e roda sem teto.
-- O modo somente leitura das CLIs foi montado pela ajuda delas (`--help`) e testado com CLIs falsas, não com uma execução real.
+- O modo somente leitura só teve execução real no Claude (diagnóstico de logs). No Codex, foi montado pela ajuda da CLI e testado com uma CLI falsa.
 - A restauração do backup não foi testada de ponta a ponta.
 - O gate `ataque` depende das correções F1 a F7 para ser garantia, e não só redução de risco (ADR 0011).
 - O worker conecta sem TLS nem API key (ADR 0007).

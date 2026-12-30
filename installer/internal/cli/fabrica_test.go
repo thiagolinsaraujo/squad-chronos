@@ -120,11 +120,11 @@ func TestFabricaOperar(t *testing.T) {
 		t.Fatalf("código %d", cod)
 	}
 	// No contrato do workflow, negativo desliga e zero é o padrão.
-	if e := (*entradas)[0]; e["backupHoras"] != -1.0 || e["logsHoras"] != 12.0 || e["intervaloMinutos"] != 1.0 {
+	if e := (*entradas)[0]; e["backupHoras"] != -1.0 || e["logsHoras"] != 12.0 {
 		t.Errorf("entrada: %v", e)
 	}
-	if cod := fabricaOperar(context.Background(), cliente, []string{"--intervalo", "0"}); cod != 2 {
-		t.Errorf("intervalo zero: código %d", cod)
+	if cod := fabricaOperar(context.Background(), cliente, []string{"--backup", "0", "--logs", "0"}); cod != 2 {
+		t.Errorf("nada ligado: código %d", cod)
 	}
 	caminho := ""
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

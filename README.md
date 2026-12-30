@@ -30,7 +30,7 @@ bin/chronos fabrica onboarding <repo>        # coloca um produto na fábrica
 bin/chronos fabrica pendentes                # execuções esperando decisão humana
 ```
 
-O painel tem cinco abas: **Quadro** (cada story na sua etapa), **Fluxo** (lead time e espera), **Saúde** (servidor e workers), **IA** (tokens e custo por CLI e modelo) e **Qualidade** (gates, primeira passada e achados).
+O painel tem cinco abas: **Quadro** (o que espera decisão e cada story na sua etapa), **Fluxo** (lead time e espera), **Saúde** (operação, servidor e workers), **IA** (tokens e custo por CLI e modelo) e **Qualidade** (gates, primeira passada e achados).
 
 ## Desenvolvimento
 

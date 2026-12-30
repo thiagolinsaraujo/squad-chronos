@@ -16,7 +16,6 @@ import (
 	"go.temporal.io/sdk/temporal"
 
 	"squad-chronos/comum/i18n"
-	"squad-chronos/workers/fabrica/adapters"
 	"squad-chronos/workers/fabrica/domain"
 )
 
@@ -159,57 +158,21 @@ func TestVarrerAlvos(t *testing.T) {
 	}
 }
 
-// operacaoFalsa tem uma instalação de mentira, `docker` falso e um Telegram local.
-func operacaoFalsa(t *testing.T, docker string) (*Operacao, *[]string) {
+// operacaoFalsa tem uma instalação de mentira e um `docker` falso.
+func operacaoFalsa(t *testing.T, docker string) *Operacao {
 	t.Helper()
 	i18n.Definir("pt-BR")
 	home, bin := t.TempDir(), t.TempDir()
 	escrever(t, home, "infra/temporal/docker-compose.yml", "")
 	escrever(t, home, ".env", "")
-	escrever(t, home, "ops.env", "TELEGRAM_BOT_TOKEN=t\nTELEGRAM_CHAT_ID=1\n")
 	escrever(t, bin, "docker", "#!/bin/sh\n"+docker+"\n")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	mensagens := &[]string{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var m struct{ Text string }
-		_ = json.NewDecoder(r.Body).Decode(&m)
-		*mensagens = append(*mensagens, m.Text)
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	t.Cleanup(srv.Close)
-	return &Operacao{Home: home, BaseTelegram: srv.URL}, mensagens
-}
-
-type pendenciasFixas []domain.PendenciaAberta
-
-func (p pendenciasFixas) Pendencias(context.Context) ([]domain.PendenciaAberta, error) { return p, nil }
-
-func TestNotificarUmaVezPorPausa(t *testing.T) {
-	ctx := context.Background()
-	o, msgs := operacaoFalsa(t, "")
-	p := domain.PendenciaAberta{WorkflowID: "story-loja-1", RunID: "r", Projeto: "loja", Story: "1", Motivo: domain.MotivoLimite,
-		Opcoes: []string{"retomar", "devolver"}, Desde: "10h"}
-	o.Pendencias = pendenciasFixas{p}
-	out, err := o.NotificarPendencias(ctx, domain.EntradaNotificar{})
-	if err != nil || out.Enviadas != 1 || !strings.Contains((*msgs)[0], "chronos fabrica decidir story-loja-1 retomar|devolver") {
-		t.Fatalf("out = %+v, err = %v, msgs = %v", out, err, *msgs)
-	}
-	out, _ = o.NotificarPendencias(ctx, domain.EntradaNotificar{Notificadas: out.Notificadas})
-	p.Desde = "11h" // a mesma story pausou de novo
-	o.Pendencias = pendenciasFixas{p}
-	out2, _ := o.NotificarPendencias(ctx, domain.EntradaNotificar{Notificadas: out.Notificadas})
-	if out.Enviadas != 0 || out2.Enviadas != 1 || len(*msgs) != 2 {
-		t.Errorf("out = %+v, out2 = %+v, msgs = %d", out, out2, len(*msgs))
-	}
-	_ = os.Remove(adapters.ArquivoOps(o.Home))
-	if _, err := o.NotificarPendencias(ctx, domain.EntradaNotificar{}); tipoDoErro(err) != domain.ErroSemTelegram {
-		t.Errorf("err = %v", err)
-	}
+	return &Operacao{Home: home}
 }
 
 func TestBackupCompletoERetencao(t *testing.T) {
 	ctx := context.Background()
-	o, _ := operacaoFalsa(t, `echo "aviso" >&2; echo "CREATE ROLE x;"; echo "-- `+fimDoDump+`"`)
+	o := operacaoFalsa(t, `echo "aviso" >&2; echo "CREATE ROLE x;"; echo "-- `+fimDoDump+`"`)
 	escrever(t, DirBackups(o.Home), "chronos-20200101T000000Z.sql.gz", "velho")
 	escrever(t, DirBackups(o.Home), "meu-arquivo.sql.gz", "não é da fábrica")
 	out, err := o.FazerBackup(ctx, domain.EntradaBackup{Manter: 1})
@@ -238,7 +201,7 @@ func TestBackupCompletoERetencao(t *testing.T) {
 }
 
 func TestBackupIncompletoNaoFicaNemApagaOAnterior(t *testing.T) {
-	o, _ := operacaoFalsa(t, `echo "CREATE ROLE x;"`)
+	o := operacaoFalsa(t, `echo "CREATE ROLE x;"`)
 	escrever(t, DirBackups(o.Home), "chronos-20200101T000000Z.sql.gz", "bom")
 	if _, err := o.FazerBackup(context.Background(), domain.EntradaBackup{Manter: 1}); err == nil {
 		t.Fatal("um dump pela metade não é backup")
@@ -251,7 +214,7 @@ func TestBackupIncompletoNaoFicaNemApagaOAnterior(t *testing.T) {
 
 func TestLogsERelatorio(t *testing.T) {
 	ctx := context.Background()
-	o, msgs := operacaoFalsa(t, `echo 'temporal-1  | {"level":"error","msg":"sem banco","password":"hunter2"}'; echo 'temporal-1  | {"level":"info"}'`)
+	o := operacaoFalsa(t, `echo 'temporal-1  | {"level":"error","msg":"sem banco","password":"hunter2"}'; echo 'temporal-1  | {"level":"info"}'`)
 	escrever(t, o.Home, "logs/chronos-worker.log", "time=2020-01-01T00:00:00.000Z level=ERROR msg=velho\ntime=2999-01-01T00:00:00.000Z level=WARN msg=novo\n")
 	r, err := o.ColetarLogs(ctx, domain.EntradaLogs{Horas: 24})
 	if err != nil || r.Erros != 1 || r.Avisos != 1 || r.Idioma == "" {
@@ -264,8 +227,5 @@ func TestLogsERelatorio(t *testing.T) {
 	b, _ := os.ReadFile(out.Arquivo)
 	if !strings.Contains(string(b), "banco fora") || !strings.Contains(string(b), "sem banco") || strings.Contains(string(b), "hunter2") {
 		t.Errorf("relatório = %s", b)
-	}
-	if len(*msgs) != 1 || strings.Contains((*msgs)[0], "sem banco") {
-		t.Errorf("o aviso leva só a contagem: %v", *msgs)
 	}
 }

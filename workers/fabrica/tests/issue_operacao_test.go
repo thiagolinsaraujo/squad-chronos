@@ -67,14 +67,18 @@ func TestIssueDevolvidaNaoComenta(t *testing.T) {
 	env.AssertCalled(t, domain.AtividadeRemoverWorktree, mock.Anything, mock.Anything)
 }
 
-func TestOperacaoAvisaFazBackupEAnalisaLogs(t *testing.T) {
+func estadoDaOperacao(t *testing.T, env *testsuite.TestWorkflowEnvironment) domain.ProgressoOperacao {
+	t.Helper()
+	v, err := env.QueryWorkflow(domain.ConsultaEstado)
+	require.NoError(t, err)
+	var e domain.Estado
+	require.NoError(t, v.Get(&e))
+	require.NotNil(t, e.Operacao)
+	return *e.Operacao
+}
+
+func TestOperacaoFazBackupEAnalisaLogs(t *testing.T) {
 	env := ambiente(t)
-	var recebidas [][]string
-	env.OnActivity(domain.AtividadeNotificarPendencias, mock.Anything, mock.Anything).
-		Return(func(_ context.Context, in domain.EntradaNotificar) (domain.SaidaNotificar, error) {
-			recebidas = append(recebidas, in.Notificadas)
-			return domain.SaidaNotificar{Notificadas: []string{"a"}, Enviadas: 1}, nil
-		})
 	backups, registros := 0, 0
 	env.OnActivity(domain.AtividadeFazerBackup, mock.Anything, domain.EntradaBackup{Manter: 7}).
 		Return(func(context.Context, domain.EntradaBackup) (domain.SaidaBackup, error) {
@@ -84,8 +88,6 @@ func TestOperacaoAvisaFazBackupEAnalisaLogs(t *testing.T) {
 			}
 			return domain.SaidaBackup{Arquivo: "b"}, nil
 		})
-	// A falha do backup vira aviso, só com o código.
-	env.OnActivity(domain.AtividadeAvisar, mock.Anything, domain.EntradaAviso{Codigo: domain.EventoBackupFalhou}).Return(nil).Once()
 	env.OnActivity(domain.AtividadeColetarLogs, mock.Anything, mock.Anything).
 		Return(domain.ResumoLogs{Erros: 1, Grupos: []domain.GrupoDeLog{{Nivel: "erro", Vezes: 1, Exemplo: "falhou"}}}, nil)
 	env.OnActivity(domain.AtividadeExecutarSkill, mock.Anything, mock.MatchedBy(func(in domain.EntradaSkill) bool {
@@ -93,34 +95,38 @@ func TestOperacaoAvisaFazBackupEAnalisaLogs(t *testing.T) {
 	})).Return(domain.ResultadoSkill{}, temporal.NewNonRetryableApplicationError("sem CLI", domain.ErroCLIAusente, nil))
 	// Sem a IA, o relatório sai do mesmo jeito.
 	env.OnActivity(domain.AtividadeRegistrarDiagnostico, mock.Anything, mock.Anything).
-		Return(func(_ context.Context, in domain.EntradaDiagnostico) (domain.SaidaArquivo, error) {
+		Return(func(context.Context, domain.EntradaDiagnostico) (domain.SaidaArquivo, error) {
 			registros++
-			require.Equal(t, 1, in.Resumo.Erros)
 			return domain.SaidaArquivo{Arquivo: "r"}, nil
 		})
+	// A falha fica no estado, para o painel, até a rodada seguinte dar certo.
+	env.RegisterDelayedCallback(func() {
+		p := estadoDaOperacao(t, env)
+		require.Contains(t, p.FalhaBackup, "sem docker")
+		require.Contains(t, p.FalhaLogs, "sem CLI")
+		require.Equal(t, 1, p.Erros)
+		require.Equal(t, "r", p.Relatorio)
+	}, time.Hour)
 	env.RegisterDelayedCallback(env.CancelWorkflow, 25*time.Hour)
-	env.ExecuteWorkflow(domain.WorkflowOperacao, domain.EntradaOperacao{IntervaloMinutos: 60})
+	env.ExecuteWorkflow(domain.WorkflowOperacao, domain.EntradaOperacao{})
 	var cancelado *temporal.CanceledError
 	require.True(t, errors.As(env.GetWorkflowError(), &cancelado))
 	require.Equal(t, 2, backups)
 	require.Equal(t, 2, registros)
-	require.Nil(t, recebidas[0])
-	require.Equal(t, []string{"a"}, recebidas[1], "o que já foi avisado volta para a activity")
-	env.AssertExpectations(t)
+	p := estadoDaOperacao(t, env)
+	require.Equal(t, "b", p.ArquivoBackup)
+	require.Empty(t, p.FalhaBackup)
 }
 
-func TestOperacaoDesligaBackupELogs(t *testing.T) {
+func TestOperacaoDesligaOQueNaoForPedido(t *testing.T) {
 	env := ambiente(t)
-	env.OnActivity(domain.AtividadeNotificarPendencias, mock.Anything, mock.Anything).
-		Return(domain.SaidaNotificar{}, temporal.NewNonRetryableApplicationError("sem ops.env", domain.ErroSemTelegram, nil))
+	env.OnActivity(domain.AtividadeFazerBackup, mock.Anything, mock.Anything).Return(domain.SaidaBackup{Arquivo: "b"}, nil)
 	env.RegisterDelayedCallback(env.CancelWorkflow, 10*time.Minute)
-	env.ExecuteWorkflow(domain.WorkflowOperacao, domain.EntradaOperacao{BackupHoras: -1, LogsHoras: -1})
+	env.ExecuteWorkflow(domain.WorkflowOperacao, domain.EntradaOperacao{LogsHoras: -1})
 	require.Error(t, env.GetWorkflowError())
-	env.AssertNotCalled(t, domain.AtividadeFazerBackup, mock.Anything, mock.Anything)
 	env.AssertNotCalled(t, domain.AtividadeColetarLogs, mock.Anything, mock.Anything)
-	v, err := env.QueryWorkflow(domain.ConsultaEstado)
-	require.NoError(t, err)
-	var e domain.Estado
-	require.NoError(t, v.Get(&e))
-	require.Len(t, e.Historico, 1, "a mesma falha entra uma vez só")
+
+	env = ambiente(t)
+	env.ExecuteWorkflow(domain.WorkflowOperacao, domain.EntradaOperacao{BackupHoras: -1, LogsHoras: -1})
+	require.ErrorContains(t, env.GetWorkflowError(), "não há o que operar")
 }

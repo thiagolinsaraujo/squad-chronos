@@ -45,7 +45,7 @@ var (
 var naoRepetir = []string{
 	domain.ErroEntradaInvalida, domain.ErroPerfilAusente, domain.ErroPerfilInvalido,
 	domain.ErroConflito, domain.ErroCLIAusente, domain.ErroRepositorio,
-	domain.ErroAmbienteAtaque, domain.ErroSemTelegram,
+	domain.ErroAmbienteAtaque,
 }
 
 var (

@@ -11,7 +11,7 @@ const (
 	FilaClaude       = "ia-claude"
 	FilaCodex        = "ia-codex"
 	FilaGemini       = "ia-gemini"
-	// FilaOps atende a operação da fábrica (ADR 0011): precisa do Docker e do Telegram, nunca de CLI de IA.
+	// FilaOps atende a operação da fábrica (ADR 0011): precisa do Docker, nunca de CLI de IA.
 	FilaOps = "chronos-ops"
 )
 
@@ -51,11 +51,9 @@ const (
 	AtividadeDerrubarAmbiente       = "DerrubarAmbiente"
 
 	// Fila chronos-ops.
-	AtividadeNotificarPendencias  = "NotificarPendencias"
 	AtividadeFazerBackup          = "FazerBackup"
 	AtividadeColetarLogs          = "ColetarLogs"
 	AtividadeRegistrarDiagnostico = "RegistrarDiagnostico"
-	AtividadeAvisar               = "Avisar"
 )
 
 // Signals e queries.
@@ -110,7 +108,6 @@ const (
 	ErroCLIAusente      = "CLIAusente"
 	ErroRepositorio     = "RepositorioInvalido"
 	ErroAmbienteAtaque  = "AmbienteDeAtaque"
-	ErroSemTelegram     = "TelegramNaoConfigurado"
 )
 
 // Skills BMAD que a fábrica executa.
@@ -179,6 +176,8 @@ type Estado struct {
 	Roteamento Roteamento `json:"roteamento"`
 	Pendencia  *Pendencia `json:"pendencia,omitempty"`
 	Historico  []Evento   `json:"historico,omitempty"`
+	// Operacao só vem do OperacaoWorkflow.
+	Operacao *ProgressoOperacao `json:"operacao,omitempty"`
 }
 
 // --- StoryWorkflow ---

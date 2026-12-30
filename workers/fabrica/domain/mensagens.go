@@ -62,8 +62,6 @@ const (
 	EventoAtaqueLimpo        = "fabrica.evento.ataque_limpo"
 	EventoAtaqueAchados      = "fabrica.evento.ataque_achados"
 	EventoAmbienteMantido    = "fabrica.evento.ambiente_mantido"
-	EventoNotificadas        = "fabrica.evento.notificadas"
-	EventoNotificacaoFalhou  = "fabrica.evento.notificacao_falhou"
 	EventoBackupFeito        = "fabrica.evento.backup_feito"
 	EventoBackupFalhou       = "fabrica.evento.backup_falhou"
 	EventoLogsAnalisados     = "fabrica.evento.logs_analisados"

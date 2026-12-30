@@ -477,7 +477,7 @@
   const etapasNome = Object.fromEntries(cfg.etapas.map(e => [e.id, e.nome]));
   const TERMINAIS = ['concluida', 'devolvida', 'falhou'];
   const estado = {
-    dados: [], ultimo: null, erro: false,
+    dados: [], pendencias: null, ultimo: null, erro: false,
     filtros: { squad: recuperar(sessao, 'squad', cfg.squad || ''), pais: recuperar(sessao, 'pais', ''), projeto: recuperar(sessao, 'projeto', ''), busca: '' },
     demo: recuperar(sessao, 'demo', '1') === '1',
     vista: 'quadro',
@@ -557,12 +557,13 @@
     [...valores].sort().forEach(v => s.append(new Option(v, v)));
     s.value = valores.has(atual) ? atual : '';
   }
-  function visiveis() {
+  function combina(e) {
     const f = estado.filtros;
-    return estado.dados.filter(e => (estado.demo || !e.demo) && (!f.squad || e.squad === f.squad) && (!f.pais || e.pais === f.pais)
+    return (estado.demo || !e.demo) && (!f.squad || e.squad === f.squad) && (!f.pais || e.pais === f.pais)
       && (!f.projeto || e.projeto === f.projeto)
-      && (!f.busca || [e.story, e.workflowId, e.componente, e.projeto].join(' ').toLowerCase().includes(f.busca)));
+      && (!f.busca || [e.story, e.workflowId, e.componente, e.projeto].join(' ').toLowerCase().includes(f.busca));
   }
+  const visiveis = () => estado.dados.filter(combina);
   const ativa = e => e.status === 'running' && !TERMINAIS.includes(e.etapa);
   const falha = e => e.etapa === 'falhou' || ['failed', 'timed_out'].includes(e.status);
 
@@ -622,6 +623,91 @@
       c.scrollIntoView({ inline: 'center', block: 'nearest', behavior: reduzido ? 'auto' : 'smooth' });
       c.animate?.([{ outline: '2px solid var(--acento)', outlineOffset: '2px' }, { outline: '2px solid transparent', outlineOffset: '6px' }], { duration: 1400, easing: 'ease-out' });
     });
+  }
+
+  // ───────── O que espera uma pessoa (Quadro) e a operação (Saúde) ─────────
+  // Só redesenha quando algo muda: assim a atualização automática não fecha um detalhe aberto nem perde a seleção de texto.
+  const abertas = new Set(), desenhado = {};
+  const mudou = (chave, valor) => { const v = JSON.stringify(valor); if (desenhado[chave] === v) return false; desenhado[chave] = v; return true; };
+  const relativo = (cls, chave, d) => { const s = el('span', cls, t(chave, desde(d))); s.dataset.chave = chave; s.dataset.desde = d; s.title = fCompleta(60).format(new Date(d)); return s; };
+  const renovarTempos = () => document.querySelectorAll('[data-desde]').forEach(n => { n.textContent = t(n.dataset.chave, desde(n.dataset.desde)); });
+  const rodou = d => d && !d.startsWith('0001-');
+
+  function comando(texto) {
+    const l = el('div', 'comando'), c = el('code', '', texto);
+    const b = botao('', t('a_copiar'), null, async () => {
+      try { await navigator.clipboard.writeText(texto); } catch { getSelection().selectAllChildren(c); return; }
+      b.textContent = t('a_copiado'); setTimeout(() => { b.textContent = t('a_copiar'); }, 1500);
+    });
+    b.setAttribute('aria-label', t('a_copiar') + ': ' + texto);
+    l.append(c, b); return l;
+  }
+  function cartaoPendencia(p) {
+    const e = p.execucao, c = el('article', 'pendencia');
+    const topo = el('div', 'p-topo'), a = el('a', 'story', e.story ? 'Story ' + e.story : e.workflowId);
+    a.href = urlExecucao(e); a.target = '_blank'; a.rel = 'noopener'; a.title = t('abrir_temporal');
+    topo.append(a, el('span', 'proj', [e.projeto, e.componente, e.squad, e.pais].filter(Boolean).join(' · ')), relativo('nota', 'a_ha', p.desde));
+    c.append(topo, el('p', 'motivo', p.semResposta ? t('a_sem_resposta') : traduzirRotulo(p.motivo)));
+    const textos = [p.detalhe, p.proposta].filter(Boolean);
+    if (textos.length) {
+      const d = el('details'); d.append(el('summary', '', t('a_detalhe'))); textos.forEach(x => d.append(el('pre', '', x)));
+      d.open = abertas.has(e.workflowId);
+      d.addEventListener('toggle', () => { if (d.open) abertas.add(e.workflowId); else abertas.delete(e.workflowId); });
+      c.append(d);
+    }
+    if (p.opcoes?.length) {
+      c.append(el('p', 'nota', t('a_decidir')));
+      p.opcoes.forEach(o => c.append(comando(`chronos fabrica decidir ${e.workflowId} ${o}`)));
+    }
+    return c;
+  }
+  const falhasOperacao = () => {
+    const p = estado.pendencias?.operacao?.progresso;
+    return p ? [['o_backup_falhou', p.falhaBackup], ['o_logs_falhou', p.falhaLogs]].filter(f => f[1]) : [];
+  };
+  function desenharPendencias() {
+    const d = estado.pendencias; if (!d) return;
+    const todas = d.pendencias, falhas = falhasOperacao(), mais = d.mais || 0;
+    const total = todas.length + mais + falhas.length;
+    document.title = (total ? `(${total}) ` : '') + t('titulo'); // chama a atenção mesmo com a aba do navegador em segundo plano
+    const lista = todas.filter(p => combina(p.execucao)), caixa = $('pendencias');
+    caixa.hidden = !lista.length && !falhas.length && !mais;
+    if (!mudou('pendencias', [lista, falhas, mais])) { renovarTempos(); return; }
+    caixa.replaceChildren(el('h2', '', t('a_titulo')));
+    falhas.forEach(([k, erro]) => { const c = el('article', 'pendencia critica'); c.append(el('p', 'motivo', t(k)), el('pre', '', erro)); caixa.append(c); });
+    lista.forEach(p => caixa.append(cartaoPendencia(p)));
+    if (mais) caixa.append(el('p', 'nota', t('a_mais', mais)));
+  }
+  function desenharOperacao() {
+    const o = estado.pendencias?.operacao; if (!o || !mudou('operacao', o)) return;
+    const caixa = $('operacao'); caixa.hidden = false;
+    caixa.replaceChildren(el('h2', '', t('o_titulo')));
+    if (!o.ligada) { caixa.append(el('p', 'nota', t('o_desligada')), comando('chronos fabrica operar')); return; }
+    const p = o.progresso;
+    if (!p) { caixa.append(el('p', 'nota', t('o_sem_resposta'))); return; }
+    const linha = (rotulo, quando, erro, arquivo, extra) => {
+      const c = el('article', 'pendencia' + (erro ? ' critica' : '')), topo = el('div', 'p-topo');
+      topo.append(el('span', 'story', t(rotulo)));
+      if (rodou(quando)) topo.append(relativo('nota', '%s', quando)); else topo.append(el('span', 'nota', t('o_nunca')));
+      if (erro) topo.append(el('span', 'chip bad', t('o_falhou')));
+      c.append(topo);
+      if (extra) c.append(el('p', '', extra));
+      if (arquivo) c.append(el('code', 'arquivo', arquivo));
+      if (erro) c.append(el('pre', '', erro));
+      return c;
+    };
+    const g = el('div', 'op-grade');
+    g.append(linha('o_backup', p.ultimoBackup, p.falhaBackup, p.arquivoBackup, ''),
+      linha('o_logs', p.ultimosLogs, p.falhaLogs, p.relatorio, p.relatorio ? t('o_contagem', p.erros, p.avisos) : ''));
+    caixa.append(g);
+  }
+  async function carregarPendencias() {
+    try {
+      const d = await (await fetch('/api/pendencias', { cache: 'no-store' })).json();
+      if (d.erro) return; // o Temporal fora do ar já aparece no aviso geral; mantém o último estado conhecido
+      estado.pendencias = d;
+    } catch { return; }
+    desenharPendencias(); desenharOperacao();
   }
 
   // ───────── Vista Fluxo (indicadores das execuções filtradas) ─────────
@@ -842,6 +928,7 @@
       estado.filtros[campo] = selects[campo].value;
     }
     const lista = visiveis();
+    desenharPendencias();
     desenharQuadro(lista);
     if (estado.vista === 'fluxo') desenharFluxo(lista);
     const nQ = abas.quadro.querySelector('.n'); nQ.textContent = String(lista.filter(ativa).length); nQ.hidden = false;
@@ -869,7 +956,7 @@
   let relogio = null;
   async function atualizar(manual) {
     btnAtualizar.classList.add('girando');
-    const tarefas = [carregarExecucoes()];
+    const tarefas = [carregarExecucoes(), carregarPendencias()];
     if (METRICAS[estado.vista] && (manual || !estado.saude.zoom)) tarefas.push(carregarMetricas(estado.vista));
     await Promise.all(tarefas);
     btnAtualizar.classList.remove('girando');
@@ -880,7 +967,7 @@
     relogio = setTimeout(async () => { await atualizar(false); agendar(); }, estado.intervalo);
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { atualizar(false); } agendar(); });
-  setInterval(cabecalho, 15000);
+  setInterval(() => { cabecalho(); renovarTempos(); }, 15000);
 
   // ───────── Atalhos de teclado ─────────
   document.addEventListener('keydown', ev => {
@@ -898,5 +985,5 @@
   });
 
   irPara(location.hash.slice(1) || 'quadro', true);
-  carregarExecucoes().then(agendar);
+  Promise.all([carregarExecucoes(), carregarPendencias()]).then(agendar);
 })();

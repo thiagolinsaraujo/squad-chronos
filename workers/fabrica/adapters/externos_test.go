@@ -71,34 +71,6 @@ func TestDispararSoNosAlvos(t *testing.T) {
 	}
 }
 
-func TestTelegram(t *testing.T) {
-	home := t.TempDir()
-	if _, err := LerTelegram(home); err != ErroSemTelegram {
-		t.Errorf("sem arquivo: %v", err)
-	}
-	if err := os.WriteFile(ArquivoOps(home), []byte("# x\nTELEGRAM_BOT_TOKEN=\"seg:redo\"\nTELEGRAM_CHAT_ID=-10\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	tg, err := LerTelegram(home)
-	if err != nil || tg.Token != "seg:redo" || tg.Chat != "-10" {
-		t.Fatalf("tg = %+v, err = %v", tg, err)
-	}
-	var corpo string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		corpo = r.URL.Path + string(b)
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	tg.Base = srv.URL
-	if err := tg.Enviar(context.Background(), "oi"); err != nil || !strings.Contains(corpo, "/botseg:redo/sendMessage") || !strings.Contains(corpo, `"text":"oi"`) {
-		t.Errorf("corpo = %s, err = %v", corpo, err)
-	}
-	srv.Close()
-	if err := tg.Enviar(context.Background(), "oi"); err == nil || strings.Contains(err.Error(), "redo") {
-		t.Errorf("o erro não pode trazer o token: %v", err)
-	}
-}
-
 // O `gh` do teste responde como a CLI e registra as chamadas.
 func TestComentarAtualizaOProprioComentario(t *testing.T) {
 	dir := t.TempDir()

@@ -4,7 +4,6 @@ package tests
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -175,29 +174,22 @@ func TestIntegracaoOnboardingEStory(t *testing.T) {
 	}, time.Minute, 200*time.Millisecond)
 	require.NoFileExists(t, comentario)
 
-	// A operação encontra essa pausa pela visibilidade e avisa no Telegram.
-	avisos := make(chan string, 10)
-	tg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var m struct{ Text string }
-		_ = json.NewDecoder(r.Body).Decode(&m)
-		avisos <- m.Text
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	defer tg.Close()
+	// Operação: backup com um `docker` falso; o resultado chega à query que o painel lê.
 	home := t.TempDir()
-	gravar(t, adapters.ArquivoOps(home), "TELEGRAM_BOT_TOKEN=t\nTELEGRAM_CHAT_ID=1\n")
+	gravar(t, filepath.Join(home, "infra", "temporal", "docker-compose.yml"), "")
+	gravar(t, filepath.Join(home, ".env"), "")
+	gravar(t, filepath.Join(bin, "docker"), "#!/bin/sh\necho '-- PostgreSQL database cluster dump complete'\n")
 	ops := worker.New(c, domain.FilaOps, worker.Options{DisableWorkflowWorker: true})
-	(&activities.Operacao{Home: home, Pendencias: adapters.Visibilidade{Cliente: c}, BaseTelegram: tg.URL}).Registrar(ops)
+	(&activities.Operacao{Home: home}).Registrar(ops)
 	require.NoError(t, ops.Start())
 	defer ops.Stop()
-	op, err := c.ExecuteWorkflow(ctx, opcoes(domain.IDWorkflowOperacao), domain.WorkflowOperacao, domain.EntradaOperacao{BackupHoras: -1, LogsHoras: -1})
+	op, err := c.ExecuteWorkflow(ctx, opcoes(domain.IDWorkflowOperacao), domain.WorkflowOperacao, domain.EntradaOperacao{LogsHoras: -1})
 	require.NoError(t, err)
-	select {
-	case a := <-avisos:
-		require.Contains(t, a, "chronos fabrica decidir "+is.GetID())
-	case <-time.After(time.Minute):
-		t.Fatal("nenhum aviso chegou ao Telegram")
-	}
+	require.Eventually(t, func() bool {
+		v, err := c.QueryWorkflow(ctx, op.GetID(), "", domain.ConsultaEstado)
+		var e domain.Estado
+		return err == nil && v.Get(&e) == nil && e.Operacao != nil && e.Operacao.ArquivoBackup != ""
+	}, time.Minute, 200*time.Millisecond)
 	require.NoError(t, c.CancelWorkflow(ctx, op.GetID(), ""))
 	require.Error(t, op.Get(ctx, nil))
 

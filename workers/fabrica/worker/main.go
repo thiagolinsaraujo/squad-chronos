@@ -89,12 +89,12 @@ func servirMetricas(endereco string, reg *metricas.Registro) *http.Server {
 	return srv
 }
 
-// opsPadrao liga a fila de operação quando há credenciais do Telegram; CHRONOS_OPS decide se definida.
+// opsPadrao liga a fila de operação quando há uma instalação local em CHRONOS_HOME; CHRONOS_OPS decide se definida.
 func opsPadrao(dir string) bool {
 	if v, err := strconv.ParseBool(os.Getenv("CHRONOS_OPS")); err == nil {
 		return v
 	}
-	_, err := os.Stat(adapters.ArquivoOps(dir))
+	_, err := os.Stat(filepath.Join(dir, "infra", "temporal", "docker-compose.yml"))
 	return err == nil
 }
 
@@ -232,7 +232,7 @@ func rodar() int {
 	}
 	if *ops {
 		w := worker.New(c, domain.FilaOps, worker.Options{DisableWorkflowWorker: true, MaxConcurrentActivityExecutionSize: 2})
-		(&activities.Operacao{Home: dir, Pendencias: adapters.Visibilidade{Cliente: c}}).Registrar(w)
+		(&activities.Operacao{Home: dir}).Registrar(w)
 		workers = append(workers, w)
 		fmt.Println(i18n.T("worker.fila_ops", domain.FilaOps))
 	}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -72,9 +73,23 @@ func (s *Servidor) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.pagina)
 	mux.HandleFunc("/api/execucoes", s.execucoes)
+	mux.HandleFunc("/api/pendencias", s.pendencias)
 	mux.HandleFunc("/api/metricas", s.metricas)
 	mux.Handle("/estatico/", http.FileServerFS(estatico))
-	return mux
+	return soLocal(mux)
+}
+
+// soLocal recusa pedidos com Host de outro nome: o painel escuta só em 127.0.0.1, mas um site aberto no navegador
+// poderia apontar o próprio domínio para cá (DNS rebinding) e ler os detalhes das pendências.
+func soLocal(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch (&url.URL{Host: r.Host}).Hostname() {
+		case "localhost", "127.0.0.1", "::1":
+			h.ServeHTTP(w, r)
+		default:
+			http.Error(w, http.StatusText(http.StatusForbidden), http.StatusForbidden)
+		}
+	})
 }
 
 func (s *Servidor) pagina(w http.ResponseWriter, r *http.Request) {
@@ -118,6 +133,10 @@ var chavesPagina = []string{
 	"titulo", "atualizado", "atualizando", "ativas", "aguardando", "falhas", "concluidas",
 	"filtro_squad", "filtro_pais", "filtro_projeto", "filtro_busca", "todos", "mostrar_demo", "demo",
 	"vazio_titulo", "vazio_texto", "vazio_demo", "coluna_vazia", "erro", "abrir_temporal",
+	// O que espera uma pessoa (Quadro) e a operação (Saúde)
+	"a_titulo", "a_ha", "a_detalhe", "a_decidir", "a_copiar", "a_copiado", "a_sem_resposta", "a_mais",
+	"o_titulo", "o_desligada", "o_sem_resposta", "o_backup", "o_logs", "o_contagem", "o_nunca", "o_falhou",
+	"o_backup_falhou", "o_logs_falhou",
 	"iniciada", "status_running", "status_completed", "status_failed", "status_terminated", "status_canceled",
 	"status_timed_out", "status_continued_as_new", "sem_story", "outra_etapa",
 	// Navegação e controles
